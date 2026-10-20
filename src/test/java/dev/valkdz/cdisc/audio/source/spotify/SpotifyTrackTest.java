@@ -26,6 +26,24 @@ class SpotifyTrackTest {
     }
 
     @Test
+    void everyArtistOfATrackIsCredited() throws Exception {
+        SpotifyBridge.Wanted wanted = SpotifyBridge.wantedOf(Json.parse("{\"name\":\"ПРИМЕР\",\"duration_ms\":151000,"
+                + "\"artists\":[{\"name\":\"ALPHA\"},{\"name\":\"bravo1\"}],\"external_ids\":{}}"));
+
+        assertEquals("ALPHA, bravo1", wanted.artist());
+    }
+
+    @Test
+    void aShortTitleIsMatchedUnderAnyOfItsArtists() {
+        SpotifyBridge.Wanted wanted = new SpotifyBridge.Wanted(null, "Да", "ALPHA, bravo1", 150_000);
+
+        assertEquals("upload", SpotifyBridge.pick(List.of(
+                new YouTubeSearch.Result("upload", "Да", "bravo1", 151)), wanted));
+        assertNull(SpotifyBridge.pick(List.of(
+                new YouTubeSearch.Result("other", "Да", "Someone", 151)), wanted));
+    }
+
+    @Test
     void aTrackWithoutIsrcIsSearchedByNameOnly() throws Exception {
         SpotifyBridge.Wanted wanted = SpotifyBridge.wantedOf(Json.parse(
                 "{\"name\":\"x\",\"artists\":[],\"external_ids\":{}}"));
