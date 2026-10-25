@@ -14,6 +14,7 @@ import java.util.Enumeration;
 public class VoicechatPluginCDisc implements VoicechatPlugin {
 
     private final Main plugin;
+    private final java.util.concurrent.atomic.AtomicBoolean ready = new java.util.concurrent.atomic.AtomicBoolean();
 
     public VoicechatPluginCDisc(Main plugin) {
         this.plugin = plugin;
@@ -34,21 +35,20 @@ public class VoicechatPluginCDisc implements VoicechatPlugin {
         // Registered late so a mute plugin that cancels the packet is seen here.
         registration.registerEvent(de.maxhenkel.voicechat.api.events.MicrophonePacketEvent.class, tap::onMicrophone, -1000);
 
-        registration.registerEvent(VoicechatServerStartedEvent.class, event -> {
-            String id = plugin.cdiscConfig().getSvcCategoryId();
-            String name = plugin.cdiscConfig().getSvcCategoryName();
-            String desc = plugin.cdiscConfig().getSvcCategoryDescription();
+        registration.registerEvent(VoicechatServerStartedEvent.class, event -> started(event.getVoicechat()));
+    }
 
-            VolumeCategory category = event.getVoicechat().volumeCategoryBuilder()
-                    .setId(id)
-                    .setName(name)
-                    .setDescription(desc)
-                    .setIcon(getIcon())
-                    .build();
+    void started(VoicechatServerApi api) {
+        if (!ready.compareAndSet(false, true)) return;
+        VolumeCategory category = api.volumeCategoryBuilder()
+                .setId(plugin.cdiscConfig().getSvcCategoryId())
+                .setName(plugin.cdiscConfig().getSvcCategoryName())
+                .setDescription(plugin.cdiscConfig().getSvcCategoryDescription())
+                .setIcon(getIcon())
+                .build();
 
-            event.getVoicechat().registerVolumeCategory(category);
-            plugin.onSimpleVoiceChatReady(event.getVoicechat());
-        });
+        api.registerVolumeCategory(category);
+        plugin.onSimpleVoiceChatReady(api);
     }
 
     private int[] @Nullable [] getIcon() {

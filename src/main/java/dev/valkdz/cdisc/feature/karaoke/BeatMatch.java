@@ -20,6 +20,8 @@ public final class BeatMatch {
     private static final double MIN_SIMILARITY = 0.3;
     private static final int MAX_DRIFT_PERMILLE = 30;
     private static final double SAME_SPEED = 0.97;
+    private static final double MIN_LOUDNESS = 0.85;
+    private static final int LOUDNESS_SLACK = 2;
 
     private BeatMatch() {
     }
@@ -27,7 +29,7 @@ public final class BeatMatch {
     // offsetMs and speed: the candidate at t plays what the original plays at t * speed + offsetMs.
     // aligned: one shift holds everywhere; sameSong: the same beat, though its sections may be cut differently.
     public record Result(boolean aligned, boolean sameSong, long offsetMs, double speed, double score,
-                         double margin, double agreement, double similarity) {
+                         double margin, double agreement, double similarity, double loudness) {
 
         public long toCandidate(long originalMs) {
             return Math.round((originalMs - offsetMs) / speed);
@@ -41,7 +43,7 @@ public final class BeatMatch {
     public static Result compare(float[] original, float[] candidate) {
         float[] a = onsets(original);
         float[] raw = onsets(candidate);
-        if (a.length < WINDOW || raw.length < WINDOW) return new Result(false, false, 0, 1, 0, 0, 0, 0);
+        if (a.length < WINDOW || raw.length < WINDOW) return new Result(false, false, 0, 1, 0, 0, 0, 0, 0);
 
         double speed = speedOf(a, raw);
         float[] b = speed == 1 ? raw : stretch(raw, speed);
@@ -64,11 +66,51 @@ public final class BeatMatch {
         double margin = global.second <= 0 ? Double.MAX_VALUE : global.score / global.second;
         double agreement = counted == 0 ? 0 : agreeing / (double) counted;
         double similarity = counted == 0 ? 0 : median(windowScores);
-        boolean aligned = global.score >= MIN_SCORE && margin >= MIN_MARGIN && agreement >= MIN_AGREEMENT;
+        // Under heavy 808s the onsets of one recording can disagree, while its loudness still follows
+        // the original all through; other songs at that tempo stay far below MIN_LOUDNESS.
+        double loudness = loudnessMatch(loudness(original), stretch(loudness(candidate), speed), global.lag);
+        boolean aligned = (global.score >= MIN_SCORE && margin >= MIN_MARGIN && agreement >= MIN_AGREEMENT)
+                || loudness >= MIN_LOUDNESS;
         // Two songs at one tempo line their kicks up at some shift in every window, but only the
         // same song, recut, has two windows landing on the same shift.
         boolean sameSong = aligned || (similarity >= MIN_SIMILARITY && twoAgree(windowLags));
-        return new Result(aligned, sameSong, global.lag * 10L, speed, global.score, margin, agreement, similarity);
+        return new Result(aligned, sameSong, global.lag * 10L, speed, global.score, margin, agreement, similarity,
+                loudness);
+    }
+
+    static float[] loudness(float[] pcm) {
+        int frames = pcm.length / HOP;
+        float[] out = new float[frames];
+        for (int f = 0; f < frames; f++) {
+            double energy = 0;
+            for (int i = f * HOP; i < (f + 1) * HOP; i++) energy += pcm[i] * pcm[i];
+            out[f] = (float) Math.log1p(1000 * energy / HOP);
+        }
+        return out;
+    }
+
+    static double loudnessMatch(float[] a, float[] b, int lag) {
+        double best = 0;
+        for (int d = -LOUDNESS_SLACK; d <= LOUDNESS_SLACK; d++) {
+            int from = Math.max(0, -(lag + d));
+            int to = Math.min(b.length, a.length - (lag + d));
+            if (to - from < WINDOW) continue;
+            double sa = 0, sb = 0;
+            for (int k = from; k < to; k++) {
+                sa += a[k + lag + d];
+                sb += b[k];
+            }
+            double ma = sa / (to - from), mb = sb / (to - from);
+            double cross = 0, va = 0, vb = 0;
+            for (int k = from; k < to; k++) {
+                double x = a[k + lag + d] - ma, y = b[k] - mb;
+                cross += x * y;
+                va += x * x;
+                vb += y * y;
+            }
+            if (va > 0 && vb > 0) best = Math.max(best, cross / Math.sqrt(va * vb));
+        }
+        return best;
     }
 
     // Re-uploads are often a percent or two fast; off by that much, the onsets drift apart within

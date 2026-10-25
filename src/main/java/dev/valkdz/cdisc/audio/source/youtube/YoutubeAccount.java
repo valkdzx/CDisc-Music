@@ -1,6 +1,7 @@
 package dev.valkdz.cdisc.audio.source.youtube;
 
 import dev.valkdz.cdisc.audio.player.Http;
+import dev.valkdz.cdisc.audio.source.DeviceCode;
 import dev.valkdz.cdisc.util.Json;
 
 import java.io.IOException;
@@ -36,8 +37,6 @@ public final class YoutubeAccount {
     private static final long PAGE_TTL_MS = 6 * 60 * 60 * 1000L;
     private static final long RENEW_AHEAD_MS = 10 * 60 * 1000L;
     private static final String FALLBACK_DATE = "20261014";
-
-    public record DeviceCode(String userCode, String verificationUrl, int expiresInSeconds) {}
 
     private volatile String refreshToken;
     private volatile boolean signedOut;

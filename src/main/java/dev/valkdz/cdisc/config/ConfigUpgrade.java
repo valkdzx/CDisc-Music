@@ -21,13 +21,15 @@ import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-// Rewrites each settings file from the copy bundled in the jar. New keys and
-// reworded comments arrive; anything the admin changed by hand stays changed.
+// Rewrites each settings file from the copy bundled in the jar. New keys, comments and
+// defaults still at the last shipped value arrive; anything changed by hand stays.
 public final class ConfigUpgrade {
 
     // Literal keys: permissions.yml holds nodes like cdisc.create, which Bukkit's
     // own '.' separator would read as three nested sections.
     static final char SEP = '\u0000';
+
+    private static final String BASELINE_FOLDER = ".shipped";
 
     private static final Pattern KEY = Pattern.compile("^(\\s*)([^#:][^:]*):(?:\\s+(.*?))?\\s*$");
 
@@ -63,16 +65,23 @@ public final class ConfigUpgrade {
         if (bundledText == null) return;
 
         File file = new File(plugin.getDataFolder(), name.replace('/', File.separatorChar));
+        Path baseline = plugin.getDataFolder().toPath().resolve(BASELINE_FOLDER).resolve(name);
         if (!file.exists()) {
             plugin.saveResource(name, false);
+            remember(baseline, bundledText, plugin.getLogger());
             return;
         }
 
         String currentText = Files.readString(file.toPath(), StandardCharsets.UTF_8);
 
-        Outcome outcome = merge(bundledText, currentText);
-        if (outcome.text.equals(currentText)) return;
+        Outcome outcome = merge(bundledText, currentText, readBaseline(baseline));
+        if (outcome.text.equals(currentText)) {
+            remember(baseline, bundledText, plugin.getLogger());
+            return;
+        }
 
+        // Keep the old baseline: the file still holds the old defaults, and a new
+        // one would make them look like the admin's edits from then on.
         if (!outcome.trustworthy) {
             plugin.getLogger().warning("The rewritten " + name + " did not read back as the"
                     + " settings it was built from, so it was thrown away and your file left"
@@ -82,29 +91,36 @@ public final class ConfigUpgrade {
 
         backUp(file, plugin.getLogger());
         Files.writeString(file.toPath(), outcome.text, StandardCharsets.UTF_8);
+        remember(baseline, bundledText, plugin.getLogger());
         report(plugin.getLogger(), name, outcome);
     }
 
-    // Pure, so the tests can exercise it without a server.
     public static Outcome merge(String bundledText, String currentText) {
+        return merge(bundledText, currentText, null);
+    }
+
+    // Pure, so the tests can exercise it without a server.
+    public static Outcome merge(String bundledText, String currentText, String baselineText) {
         YamlConfiguration user = load(currentText);
         YamlConfiguration bundled = load(bundledText);
+        YamlConfiguration baseline = loadOrNull(baselineText);
 
         Outcome outcome = new Outcome();
         List<String> lines = new ArrayList<>(Arrays.asList(bundledText.split("\\r?\\n", -1)));
         List<String> merged = new ArrayList<>();
-        mergeSection(lines, new int[]{0}, 0, user, bundled, merged, outcome, "");
+        mergeSection(lines, new int[]{0}, 0, user, bundled, baseline, merged, outcome, "");
 
         // Whatever the bundled copy uses. Otherwise every line of a CRLF file reads
         // as changed, and the upgrade rewrites it on every startup for nothing.
         String eol = bundledText.contains("\r\n") ? "\r\n" : "\n";
         outcome.text = String.join(eol, trimTrailingBlanks(merged)) + eol;
-        outcome.trustworthy = survivesRoundTrip(outcome.text, user, bundled);
+        outcome.trustworthy = survivesRoundTrip(outcome.text, user, bundled, baseline);
         return outcome;
     }
 
     private static void mergeSection(List<String> lines, int[] cursor, int indent,
                                      ConfigurationSection user, ConfigurationSection bundled,
+                                     ConfigurationSection baseline,
                                      List<String> out, Outcome outcome, String prefix) {
         List<String> seen = new ArrayList<>();
 
@@ -148,8 +164,8 @@ public final class ConfigUpgrade {
             if (isSection) {
                 out.add(line);
                 cursor[0]++;
-                mergeSection(lines, cursor, nextIndent,
-                        child(user, key), child(bundled, key), out, outcome, path);
+                mergeSection(lines, cursor, nextIndent, child(user, key), child(bundled, key),
+                        child(baseline, key), out, outcome, path);
                 continue;
             }
 
@@ -163,10 +179,12 @@ public final class ConfigUpgrade {
 
             List<String> shipped = valueLines(lines, cursor[0], lineIndent);
 
-            if (held && !Objects.equals(mine, theirs)) {
+            boolean differs = held && !Objects.equals(mine, theirs);
+            if (differs && !untouched(user, baseline, key)) {
                 out.addAll(render(key, mine, m.group(1)));
                 outcome.kept++;
             } else {
+                if (differs) outcome.updated.add(path);
                 out.add(line);
                 out.addAll(shipped);
             }
@@ -222,18 +240,18 @@ public final class ConfigUpgrade {
     // Anything the merge lost or altered is a bug in here, and the admin's file is
     // left alone rather than overwritten with it.
     private static boolean survivesRoundTrip(String mergedText, ConfigurationSection user,
-                                             ConfigurationSection bundled) {
+                                             ConfigurationSection bundled, ConfigurationSection baseline) {
         YamlConfiguration result;
         try {
             result = load(mergedText);
         } catch (Exception e) {
             return false;
         }
-        return matches(result, user, bundled);
+        return matches(result, user, bundled, baseline);
     }
 
     private static boolean matches(ConfigurationSection result, ConfigurationSection user,
-                                   ConfigurationSection bundled) {
+                                   ConfigurationSection bundled, ConfigurationSection baseline) {
         if (bundled == null) return true;
 
         for (String key : bundled.getKeys(false)) {
@@ -241,15 +259,23 @@ public final class ConfigUpgrade {
             boolean held = user != null && user.getKeys(false).contains(key);
 
             if (shipped instanceof ConfigurationSection section && !section.getKeys(false).isEmpty()) {
-                if (!matches(child(result, key), child(user, key), section)) return false;
+                if (!matches(child(result, key), child(user, key), section, child(baseline, key))) {
+                    return false;
+                }
                 continue;
             }
 
-            Object want = plain(held ? user.get(key) : shipped);
+            boolean own = held && !untouched(user, baseline, key);
+            Object want = plain(own ? user.get(key) : shipped);
             Object got = result == null ? null : plain(result.get(key));
             if (!Objects.equals(want, got)) return false;
         }
         return true;
+    }
+
+    private static boolean untouched(ConfigurationSection user, ConfigurationSection baseline, String key) {
+        return baseline != null && baseline.getKeys(false).contains(key)
+                && Objects.equals(plain(user.get(key)), plain(baseline.get(key)));
     }
 
     private static void report(Logger log, String name, Outcome outcome) {
@@ -262,6 +288,10 @@ public final class ConfigUpgrade {
             note.append("; dropped ").append(outcome.dropped.size())
                     .append(" this version no longer reads: ")
                     .append(String.join(", ", outcome.dropped));
+        }
+        if (!outcome.updated.isEmpty()) {
+            note.append("; updated ").append(outcome.updated.size())
+                    .append(" left at the old default: ").append(String.join(", ", outcome.updated));
         }
         if (outcome.kept > 0) {
             note.append("; kept ").append(outcome.kept).append(" of your own value(s)");
@@ -285,6 +315,25 @@ public final class ConfigUpgrade {
         return bare + ".old";
     }
 
+    private static String readBaseline(Path baseline) {
+        try {
+            return Files.isRegularFile(baseline) ? Files.readString(baseline, StandardCharsets.UTF_8) : null;
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    private static void remember(Path baseline, String bundledText, Logger log) {
+        try {
+            if (bundledText.equals(readBaseline(baseline))) return;
+            Files.createDirectories(baseline.getParent());
+            Files.writeString(baseline, bundledText, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            log.warning("Couldn't record the shipped copy of " + baseline.getFileName()
+                    + ", so defaults changed by the next version won't reach it: " + e.getMessage());
+        }
+    }
+
     static YamlConfiguration load(String text) {
         YamlConfiguration cfg = new YamlConfiguration();
         cfg.options().pathSeparator(SEP);
@@ -294,6 +343,15 @@ public final class ConfigUpgrade {
             throw new IllegalArgumentException("not readable as YAML: " + e.getMessage(), e);
         }
         return cfg;
+    }
+
+    private static YamlConfiguration loadOrNull(String text) {
+        if (text == null) return null;
+        try {
+            return load(text);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     static String readResource(Main plugin, String name) throws IOException {
@@ -347,6 +405,7 @@ public final class ConfigUpgrade {
     public static final class Outcome {
         public final List<String> added = new ArrayList<>();
         public final List<String> dropped = new ArrayList<>();
+        public final List<String> updated = new ArrayList<>();
         public int kept;
 
         public String text = "";

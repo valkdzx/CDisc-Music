@@ -113,7 +113,9 @@ public final class HttpStream extends MediaInput {
         long end = chunkBytes > 0 && length > 0 ? Math.min(position + chunkBytes, length) - 1 : -1;
         HttpResponse<InputStream> response = Http.open(url, position, end, guard, headers);
         int status = response.statusCode();
-        if ((status == 403 || status == 410) && refresh != null && refreshes < MAX_REFRESHES) {
+        // A redirect still standing here is one the client gave up on: a loop, or https to http.
+        boolean deadEnd = status == 403 || status == 410 || (status >= 300 && status < 400);
+        if (deadEnd && refresh != null && refreshes < MAX_REFRESHES) {
             response.body().close();
             refreshes++;
             url = fresh();
@@ -128,7 +130,9 @@ public final class HttpStream extends MediaInput {
         }
         if (status != 206 && !(status == 200 && position == 0)) {
             response.body().close();
-            throw new IOException("HTTP " + status + " for bytes " + position + "-" + (end >= 0 ? end : ""));
+            String sentTo = redirectHost(response);
+            throw new IOException("HTTP " + status + " for bytes " + position + "-" + (end >= 0 ? end : "")
+                    + (sentTo == null ? "" : ", sent to " + sentTo));
         }
         contentType = response.headers().firstValue("Content-Type").orElse(contentType);
         if (status == 206) {
@@ -148,6 +152,16 @@ public final class HttpStream extends MediaInput {
             chunkEnd = Long.MAX_VALUE;
         }
         content = response.body();
+    }
+
+    private static String redirectHost(HttpResponse<?> response) {
+        String location = response.headers().firstValue("Location").orElse(null);
+        if (location == null) return null;
+        try {
+            return response.uri().resolve(location).getHost();
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     private String fresh() throws IOException {

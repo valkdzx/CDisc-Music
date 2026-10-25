@@ -64,6 +64,12 @@ public final class PlaybackRefused extends IOException {
         return text != null && text.toLowerCase(Locale.ROOT).contains("not a bot");
     }
 
+    // Every client answers ERROR for an id that never was a video or was taken down; a refusal
+    // to this server, by region or bot check, has its own status and reason.
+    public boolean missing() {
+        return "ERROR".equals(status) && !regional() && !botCheck();
+    }
+
     public boolean regional() {
         return mentionsRegion(reason) || mentionsRegion(subreason);
     }

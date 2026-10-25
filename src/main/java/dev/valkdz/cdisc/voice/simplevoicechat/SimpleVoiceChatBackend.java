@@ -27,7 +27,11 @@ public class SimpleVoiceChatBackend implements VoiceBackend {
     private final VoicechatServerApi api;
     private final String categoryId;
 
-    public SimpleVoiceChatBackend(VoicechatServerApi api, String categoryId) {
+    private final boolean mod;
+
+    // mod: Simple Voice Chat runs as a Forge mod, whose API takes the game's own objects.
+    public SimpleVoiceChatBackend(VoicechatServerApi api, String categoryId, boolean mod) {
+        this.mod = mod;
         this.api = api;
         this.categoryId = categoryId;
     }
@@ -59,7 +63,7 @@ public class SimpleVoiceChatBackend implements VoiceBackend {
     public VoiceSession createSession(Block block, World world, float distance) {
         LocationalAudioChannel channel = api.createLocationalAudioChannel(
                 UUID.randomUUID(),
-                api.fromServerLevel(world),
+                api.fromServerLevel(mod ? ForgeVoicechat.handleOf(world) : world),
                 api.createPosition(block.getX() + 0.5, block.getY() + 0.5, block.getZ() + 0.5)
         );
 
@@ -77,7 +81,7 @@ public class SimpleVoiceChatBackend implements VoiceBackend {
     public VoiceSession createEntitySession(Entity anchor, float distance) {
         EntityAudioChannel channel = api.createEntityAudioChannel(
                 UUID.randomUUID(),
-                api.fromEntity(anchor)
+                api.fromEntity(mod ? ForgeVoicechat.handleOf(anchor) : anchor)
         );
 
         if (channel == null) return null;

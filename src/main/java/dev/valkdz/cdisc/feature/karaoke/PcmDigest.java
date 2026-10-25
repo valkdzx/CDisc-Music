@@ -19,6 +19,8 @@ public final class PcmDigest {
     private static final double VOICE_DROP_DB = 2;
     private static final double CENTER_DROP_DB = 1;
     private static final double MONO_DB = -20;
+    private static final double SILENCE_DB = -70;
+    private static final double MAX_GAIN_DB = 9;
 
     private PcmDigest() {
     }
@@ -26,6 +28,47 @@ public final class PcmDigest {
     // pcm: mono at BeatMatch.RATE. The energies, over the whole read, describe the mix: the voice
     // band (300-3400 Hz) in the middle and at the sides of the stereo image, and the bass below 180 Hz.
     public record Digest(float[] pcm, double voiceMid, double voiceSide, double bass) {
+
+        public double loudnessDb() {
+            return loudness(pcm);
+        }
+
+    }
+
+    // How loud the song plays, its quiet stretches left out: the mean energy of 400 ms blocks above
+    // silence, and again of those within 10 dB of that mean, as loudness meters gate a programme.
+    static double loudness(float[] pcm) {
+        int block = BeatMatch.RATE * 2 / 5;
+        int blocks = pcm.length / block;
+        if (blocks == 0) return SILENCE_DB;
+        double[] energy = new double[blocks];
+        for (int b = 0; b < blocks; b++) {
+            double sum = 0;
+            for (int i = b * block; i < (b + 1) * block; i++) sum += pcm[i] * pcm[i];
+            energy[b] = sum / block;
+        }
+        double heard = gatedMean(energy, Math.pow(10, SILENCE_DB / 10));
+        if (heard <= 0) return SILENCE_DB;
+        double loud = gatedMean(energy, heard / 10);
+        return 10 * Math.log10(loud > 0 ? loud : heard);
+    }
+
+    // How far a cut is turned up or down to play as loud as the original; the session's limiter
+    // keeps the peaks of a cut turned up out of clipping.
+    public static double gainDb(Digest original, Digest cut) {
+        double gain = original.loudnessDb() - cut.loudnessDb();
+        return Math.max(-MAX_GAIN_DB, Math.min(MAX_GAIN_DB, gain));
+    }
+
+    private static double gatedMean(double[] energy, double above) {
+        double sum = 0;
+        int count = 0;
+        for (double e : energy) {
+            if (e <= above) continue;
+            sum += e;
+            count++;
+        }
+        return count == 0 ? 0 : sum / count;
     }
 
     public static float[] decode(AudioTrack track, long maxMs, long timeoutMs) throws IOException, InterruptedException {

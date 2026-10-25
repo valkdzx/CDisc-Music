@@ -38,7 +38,7 @@ class AudioSessionSwapTest {
             minus.setPosition(map.applyAsLong(first.getPlayingTrack().getPosition()));
             next.playTrack(minus);
             CountDownLatch done = new CountDownLatch(1);
-            session.swapTo(next, map, done::countDown, () -> { });
+            session.swapTo(next, map, 0, done::countDown, () -> { });
 
             assertTrue(done.await(5, TimeUnit.SECONDS));
             Thread.sleep(600);
@@ -81,13 +81,113 @@ class AudioSessionSwapTest {
             AudioPlayer next = new AudioPlayer();
             next.playTrack(new Tone("minus", MINUS));
             CountDownLatch done = new CountDownLatch(1);
-            session.swapTo(next, t -> t + 2500, done::countDown, () -> { });
+            session.swapTo(next, t -> t + 2500, 0, done::countDown, () -> { });
 
             assertTrue(done.await(2, TimeUnit.SECONDS));
             assertTrue(session.getPlayer() == next && next.isPaused());
             assertEquals(pausedAt + 2500, session.positionOf(next.getPlayingTrack()), 40);
         } finally {
             session.stop();
+        }
+    }
+
+    @Test
+    void aQuieterCutPlaysAsLoudAsTheOriginal() throws Exception {
+        Peaks sent = new Peaks();
+        AudioPlayer first = new AudioPlayer();
+        first.playTrack(new Level("original", 4000));
+        AudioSession session = new AudioSession(first, sent);
+        try {
+            Thread.sleep(300);
+            AudioPlayer next = new AudioPlayer();
+            next.playTrack(new Level("minus", 2000));
+            CountDownLatch done = new CountDownLatch(1);
+            session.swapTo(next, t -> t, 20 * Math.log10(2), done::countDown, () -> { });
+            assertTrue(done.await(5, TimeUnit.SECONDS));
+            Thread.sleep(1000);
+        } finally {
+            session.stop();
+        }
+        List<Integer> peaks = sent.copy();
+        assertEquals(4000, peaks.get(peaks.size() - 1), 80, peaks.subList(Math.max(0, peaks.size() - 10), peaks.size()).toString());
+    }
+
+    @Test
+    void aCutTurnedUpIsHeldUnderClipping() throws Exception {
+        Peaks sent = new Peaks();
+        AudioPlayer first = new AudioPlayer();
+        first.playTrack(new Level("original", 4000));
+        AudioSession session = new AudioSession(first, sent);
+        try {
+            Thread.sleep(300);
+            AudioPlayer next = new AudioPlayer();
+            next.playTrack(new Level("loud", 30000));
+            CountDownLatch done = new CountDownLatch(1);
+            session.swapTo(next, t -> t, 6, done::countDown, () -> { });
+            assertTrue(done.await(5, TimeUnit.SECONDS));
+            Thread.sleep(1000);
+        } finally {
+            session.stop();
+        }
+        List<Integer> peaks = sent.copy();
+        for (int peak : peaks) assertTrue(peak < Short.MAX_VALUE, "clipped: " + peaks);
+        assertTrue(peaks.get(peaks.size() - 1) > 30000, peaks.toString());
+    }
+
+    // A steady level, its sign flipping every sample, in both channels.
+    private static final class Level extends AudioTrack {
+        private final short level;
+
+        Level(String name, int level) {
+            super(new AudioTrackInfo(name, "test", 120_000, name, false, name));
+            this.level = (short) level;
+        }
+
+        @Override
+        protected AudioTrack makeShallowClone() {
+            return new Level(trackInfo.identifier, level);
+        }
+
+        @Override
+        public void process(Playback playback) throws Exception {
+            for (long at = playback.startMs() / 20 * 20; at < getDuration(); at += 20) {
+                playback.checkpoint();
+                byte[] frame = new byte[AudioFrame.BYTES];
+                for (int i = 0; i + 1 < frame.length; i += 2) {
+                    short value = (short) ((i / 4) % 2 == 0 ? level : -level);
+                    frame[i] = (byte) value;
+                    frame[i + 1] = (byte) (value >> 8);
+                }
+                playback.writePcm(frame, at);
+            }
+        }
+    }
+
+    private static final class Peaks implements VoiceSession {
+        private final List<Integer> peaks = new ArrayList<>();
+
+        @Override
+        public synchronized void sendFrame(byte[] pcm) {
+            int peak = 0;
+            for (int i = 0; i + 1 < pcm.length; i += 2) peak = Math.max(peak, Math.abs((short) ((pcm[i] & 0xFF) | (pcm[i + 1] << 8))));
+            peaks.add(peak);
+        }
+
+        synchronized List<Integer> copy() {
+            return new ArrayList<>(peaks);
+        }
+
+        @Override
+        public boolean isClosed() {
+            return false;
+        }
+
+        @Override
+        public void close() {
+        }
+
+        @Override
+        public void setDistance(float distance) {
         }
     }
 

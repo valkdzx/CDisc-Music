@@ -793,7 +793,7 @@ public final class LyricsDisplay {
         }
 
         if (chat != null) renderChat(state, live, info, chat, now);
-        else render(state, live, info, now);
+        else render(state, live, info, apm.lyricsPosition(block, info, state.lyrics), now);
     }
 
     private SyncedLyrics lookup(Hologram state, PlaybackManager.PlaybackInfo info) {
@@ -806,9 +806,8 @@ public final class LyricsDisplay {
         return result.isFound() ? result.lyrics() : null;
     }
 
-    private void render(Hologram state, List<Variant> live, PlaybackManager.PlaybackInfo info,
+    private void render(Hologram state, List<Variant> live, PlaybackManager.PlaybackInfo info, long position,
                         Settings now) {
-        long position = info.position();
         SyncedLyrics found = state.lyrics;
         int foundIndex = found == null ? -1 : found.indexAt(position);
 
@@ -818,7 +817,7 @@ public final class LyricsDisplay {
         for (Variant variant : live) {
             SyncedLyrics lyrics = variant.mode.showsLyrics() ? found : null;
             String header = variant.mode.header(
-                    info.title(), info.author(), position, info.duration());
+                    info.title(), info.author(), info.position(), info.duration());
             if (lyrics == null && header == null) {
                 hide(state, variant);
                 continue;

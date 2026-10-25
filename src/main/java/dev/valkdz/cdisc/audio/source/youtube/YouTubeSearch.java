@@ -26,21 +26,31 @@ public final class YouTubeSearch {
 
     private final HttpClient http;
     private final String clientVersion;
+    private final String backendBase;
 
     public YouTubeSearch(HttpClient http, String clientVersion) {
+        this(http, clientVersion, null);
+    }
+
+    private YouTubeSearch(HttpClient http, String clientVersion, String backendBase) {
         this.http = http;
         this.clientVersion = clientVersion == null || clientVersion.isBlank()
                 ? "2.20260828.01.00" : clientVersion;
+        this.backendBase = backendBase == null ? null : backendBase.replaceAll("/+$", "");
+    }
+
+    public static YouTubeSearch viaBackend(HttpClient http, String backendBase) {
+        return new YouTubeSearch(http, null, backendBase);
     }
 
     public List<Result> search(String query, String visitorData, int limit)
             throws IOException, InterruptedException {
 
-        return parse(http.send(request(query, visitorData), HttpResponse.BodyHandlers.ofString()), limit);
+        return parse(http.send(request(query, visitorData, limit), HttpResponse.BodyHandlers.ofString()), limit);
     }
 
     public CompletableFuture<List<Result>> searchAsync(String query, String visitorData, int limit) {
-        return http.sendAsync(request(query, visitorData), HttpResponse.BodyHandlers.ofString())
+        return http.sendAsync(request(query, visitorData, limit), HttpResponse.BodyHandlers.ofString())
                 .thenApply(response -> {
                     try {
                         return parse(response, limit);
@@ -48,6 +58,18 @@ public final class YouTubeSearch {
                         throw new CompletionException(e);
                     }
                 });
+    }
+
+    private HttpRequest request(String query, String visitorData, int limit) {
+        if (backendBase == null) return request(query, visitorData);
+
+        return HttpRequest.newBuilder(URI.create(backendBase + "/search?q="
+                        + java.net.URLEncoder.encode(query, java.nio.charset.StandardCharsets.UTF_8)
+                        + "&limit=" + Math.max(1, Math.min(20, limit))))
+                .header("Accept", "application/json")
+                .timeout(Duration.ofSeconds(20))
+                .GET()
+                .build();
     }
 
     private HttpRequest request(String query, String visitorData) {
@@ -78,13 +100,26 @@ public final class YouTubeSearch {
         return request.build();
     }
 
-    private static List<Result> parse(HttpResponse<String> response, int limit) throws IOException {
+    private List<Result> parse(HttpResponse<String> response, int limit) throws IOException {
         if (response.statusCode() != 200) {
-            throw new IOException("YouTube search answered " + response.statusCode());
+            throw new IOException((backendBase != null ? "The backend's search" : "YouTube search")
+                    + " answered " + response.statusCode());
         }
 
         List<Result> results = new ArrayList<>();
-        collect(Json.parse(response.body()), results, limit);
+        Json body = Json.parse(response.body());
+        if (backendBase == null) {
+            collect(body, results, limit);
+            return results;
+        }
+
+        for (Json found : body.path("results")) {
+            if (results.size() >= limit) break;
+            String videoId = found.path("id").asText(null);
+            if (videoId == null || videoId.isBlank()) continue;
+            results.add(new Result(videoId, found.path("title").asText(null),
+                    found.path("channel").asText(null), found.path("duration").asLong(0)));
+        }
         return results;
     }
 

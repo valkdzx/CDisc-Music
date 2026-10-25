@@ -229,10 +229,6 @@ public final class VariantFinder {
         return hitMs <= songMs + 20_000 && hitMs >= songMs * 0.6;
     }
 
-    static boolean markedUncensored(String title) {
-        return UNCENSORED.matcher(normalize(title)).find();
-    }
-
     static String normalize(String text) {
         if (text == null) return "";
         return text.toLowerCase(Locale.ROOT).replace('ё', 'е')

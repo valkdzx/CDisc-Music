@@ -58,9 +58,16 @@ public class AudioSession {
     private int fadeFrames;
     private int fadeDone;
 
-    private record Swap(AudioPlayer next, String from, LongUnaryOperator map, long since,
+    private record Swap(AudioPlayer next, String from, LongUnaryOperator map, long since, double gainDb,
                         Runnable done, Runnable failed) {
     }
+
+    // Another cut of the song plays at the original's loudness: gain on what is sent, its peaks held
+    // under CEILING by turning down already on the frame before, as the next one waits in lead.
+    private static final double CEILING = 0.97 * Short.MAX_VALUE;
+    private static final double RELEASE = Math.pow(10, 0.3 / 20);
+    private double gain = 1;
+    private double applied = 1;
 
     private static final long SWAP_PATIENCE_MS = 20_000L;
     private static final long SWAP_AHEAD_MS = 500L;
@@ -157,6 +164,7 @@ public class AudioSession {
 
         byte[] data = lead.pollFirst();
         if (outgoing != null) data = fade(data);
+        data = level(data, lead.peekFirst());
         if (data != null) {
             send(voiceSession, data);
             for (VoiceSession speaker : speakerOutputs) {
@@ -192,10 +200,10 @@ public class AudioSession {
 
     // Another cut of the same song: map takes a moment of the playing track to the same moment
     // of the incoming one, which keeps buffering while the old one plays until it can take over there.
-    public void swapTo(AudioPlayer next, LongUnaryOperator map, Runnable done, Runnable failed) {
+    public void swapTo(AudioPlayer next, LongUnaryOperator map, double gainDb, Runnable done, Runnable failed) {
         AudioTrack current = player.getPlayingTrack();
         String from = current == null ? null : current.getInfo().identifier;
-        Swap previous = swap.getAndSet(new Swap(next, from, map, System.currentTimeMillis(), done, failed));
+        Swap previous = swap.getAndSet(new Swap(next, from, map, System.currentTimeMillis(), gainDb, done, failed));
         if (previous != null) previous.next().destroy();
     }
 
@@ -232,6 +240,7 @@ public class AudioSession {
             lastTrackId = incoming.getInfo().identifier;
             fadeFrames = SWAP_FADE_FRAMES;
             fadeDone = 0;
+            gain = Math.pow(10, pending.gainDb() / 20);
             pending.done().run();
             return;
         }
@@ -251,6 +260,7 @@ public class AudioSession {
         AudioPlayer old = player;
         player = next;
         lastTrackId = incoming.getInfo().identifier;
+        gain = Math.pow(10, pending.gainDb() / 20);
         old.stopTrack();
         old.destroy();
         pending.done().run();
@@ -313,6 +323,7 @@ public class AudioSession {
         lastTrackId = incoming.getInfo().identifier;
         discTitle = next.title();
         discAuthor = next.author();
+        gain = 1;
         fadeFrames = (int) Math.max(1, Math.min(remaining, next.fadeMs()) / 20);
         fadeDone = 0;
         player.setPaused(false);
@@ -330,6 +341,31 @@ public class AudioSession {
         byte[] mixed = mix(in, Math.sin(t * Math.PI / 2), out, Math.cos(t * Math.PI / 2));
         if (++fadeDone >= fadeFrames || (out == null && outgoing.getPlayingTrack() == null)) endFade();
         return mixed;
+    }
+
+    private byte[] level(byte[] data, byte[] next) {
+        if (data == null || (gain == 1 && applied == 1)) return data;
+        double peak = Math.max(peak(data), peak(next));
+        double wanted = peak > 0 ? Math.min(gain, CEILING / peak) : gain;
+        double from = applied;
+        double to = wanted < from ? wanted : Math.min(wanted, from * RELEASE);
+        int samples = data.length / 2;
+        byte[] out = new byte[data.length];
+        for (int i = 0; i + 1 < data.length; i += 2) {
+            double g = from + (to - from) * (i / 2 + 1) / samples;
+            int value = (int) Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, Math.round(sample(data, i) * g)));
+            out[i] = (byte) value;
+            out[i + 1] = (byte) (value >> 8);
+        }
+        applied = Math.abs(to - 1) < 1e-4 && gain == 1 ? 1 : to;
+        return out;
+    }
+
+    private static int peak(byte[] pcm) {
+        if (pcm == null) return 0;
+        int peak = 0;
+        for (int i = 0; i + 1 < pcm.length; i += 2) peak = Math.max(peak, Math.abs(sample(pcm, i)));
+        return peak;
     }
 
     private static byte[] mix(byte[] a, double gainA, byte[] b, double gainB) {

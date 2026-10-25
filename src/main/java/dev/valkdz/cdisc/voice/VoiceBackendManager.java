@@ -21,7 +21,8 @@ public class VoiceBackendManager {
     public boolean setup() {
         String configured = plugin.cdiscConfig().getVoiceBackend();
 
-        boolean svcInstalled = isPluginPresent(SVC_PLUGIN_NAME);
+        boolean svcInstalled = isPluginPresent(SVC_PLUGIN_NAME)
+                || dev.valkdz.cdisc.voice.simplevoicechat.SimpleVoiceChatPresence.installed();
         boolean plasmoInstalled = plugin.getPlasmoAddon() != null;
 
         if (!svcInstalled && !plasmoInstalled) {

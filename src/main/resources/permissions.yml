@@ -125,7 +125,7 @@ actions:
     # who either keep them as a starting point or, when forced, cannot change them
     presets: op
     # /cdisc admin oauth-setup: signs the server in to a YouTube account, which then plays
-    # the videos YouTube shows only to signed-in viewers
+    # the videos YouTube shows only to signed-in viewers; oauth-setup yandex, to Yandex Music
     oauth: op
 
 ### Limits

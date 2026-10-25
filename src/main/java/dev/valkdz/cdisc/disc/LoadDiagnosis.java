@@ -36,7 +36,13 @@ public final class LoadDiagnosis {
 
         if (lower.startsWith("http://") || lower.startsWith("https://")) {
             boolean youtube = lower.contains("youtube.com") || lower.contains("youtu.be");
-            if (youtube) return youtubeHint(plugin, player, config);
+            if (youtube) {
+                // A link to no video, or to one YouTube says does not exist, is just not found.
+                String videoId = dev.valkdz.cdisc.audio.source.youtube.SabrResolver.videoIdOf(q);
+                if (videoId == null && !lower.contains("list=")) return null;
+                if (plugin.getAudioPlayerManager().getTrackLoader().isMissing(videoId)) return null;
+                return youtubeHint(plugin, player, config);
+            }
             if (lower.contains("twitch.tv")) {
                 return config.isTwitchEnabled() ? null : msg(plugin, player, "diagnose.source_off", "twitch");
             }
