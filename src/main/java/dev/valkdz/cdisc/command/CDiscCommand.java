@@ -40,7 +40,7 @@ public class CDiscCommand implements CommandExecutor, TabCompleter {
     private final PairSubcommand pairSub;
     private final PresetSubcommand presetSub;
     private final AdminPresetSubcommand adminPresetSub;
-    private final YoutubeAccountSetup youtubeAccountSetup;
+    private final AccountSetup accountSetup;
 
     public CDiscCommand(Main plugin) {
         this.plugin = plugin;
@@ -48,7 +48,7 @@ public class CDiscCommand implements CommandExecutor, TabCompleter {
         this.pairSub = new PairSubcommand(plugin);
         this.presetSub = new PresetSubcommand(plugin);
         this.adminPresetSub = new AdminPresetSubcommand(plugin);
-        this.youtubeAccountSetup = new YoutubeAccountSetup(plugin);
+        this.accountSetup = new AccountSetup(plugin);
     }
 
     @Override
@@ -359,7 +359,7 @@ public class CDiscCommand implements CommandExecutor, TabCompleter {
                 if (allowed(sender, Action.ADMIN_PRESETS)) adminPresetSub.handle(sender, parts);
             }
             case "oauth-setup" -> {
-                if (allowed(sender, Action.ADMIN_OAUTH)) youtubeAccountSetup.start(sender);
+                if (allowed(sender, Action.ADMIN_OAUTH)) accountSetup.start(sender, parts);
             }
             case "config" -> config(sender);
             default -> {
@@ -708,6 +708,15 @@ public class CDiscCommand implements CommandExecutor, TabCompleter {
                 && sender instanceof Player
                 && plugin.getPermissions().allows(sender, Action.ADMIN_LOCAL_FILES)) {
             return completeConfigurableFile(args);
+        }
+        if (args[0].equalsIgnoreCase("admin") && (args.length == 3 || args.length == 4)
+                && args[1].equalsIgnoreCase("oauth-setup")
+                && plugin.getPermissions().allows(sender, Action.ADMIN_OAUTH)) {
+            String typed = args[args.length - 1].toLowerCase(Locale.ROOT);
+            List<String> offered = args.length == 3
+                    ? List.of(AccountSetup.YANDEX, AccountSetup.CONFIRM)
+                    : args[2].equalsIgnoreCase(AccountSetup.YANDEX) ? List.of(AccountSetup.CONFIRM) : List.of();
+            return offered.stream().filter(s -> s.startsWith(typed)).toList();
         }
         if (args[0].equalsIgnoreCase("admin") && args.length >= 3
                 && args[1].equalsIgnoreCase("presets")

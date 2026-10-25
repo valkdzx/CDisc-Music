@@ -43,10 +43,14 @@ crossfade: 5
 
 ### Song versions
 # The moment a disc goes in, the jukebox looks on SoundCloud and YouTube for an instrumental of its
-# song and, when words are muted or replaced in it, an uncensored cut; the song never waits for that.
+# song and for a cut that sings some words differently; the song never waits for that. That cut is
+# "uncensored" when the sound shows the original's words muted or bleeped, or most uploads outvote
+# the original; otherwise it is "another version", shown with where it differs.
 # Once it has played a second, it and the candidates are streamed into memory and compared, nothing
-# is written to disk. The version button on the player screen switches cuts from the same moment;
-# while someone has that screen open, the other cuts wait buffered so the switch is immediate.
+# is written to disk. The version button on the player screen switches cuts from the same moment,
+# each as loud as the original; while someone has that screen open, the other cuts wait buffered
+# so the switch is immediate. The same search finds where the released recording starts in a
+# video with an intro, so its lyrics keep time with the song.
 track-versions: true
 
 ### Library

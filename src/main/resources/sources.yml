@@ -106,6 +106,14 @@ youtube:
   # there; set it back to false and it stays false.
   proxy: false
 
+  # Ask the backend for everything YouTube and never YouTube itself: no direct read, no
+  # embedded player, no SABR, no linked account, no search or visitor id from here. For a
+  # server that cannot reach YouTube at all (from Russia it times out), where every direct try
+  # is half a minute of silence before the backend is asked anyway. Implies fallback-api and
+  # proxy, since the audio has to come through the backend too. Spotify links are matched by
+  # the backend as well. YouTube playlist links still need YouTube itself and do not open.
+  work-only-on-backend: false
+
   # The direct read is asked first and has no switch: the VISIONOS client, then the embedded
   # player for videos made for kids or age-restricted ones that may be embedded. No keys.
   # This adds a second try when it fails: reading SABR streams, which list formats without

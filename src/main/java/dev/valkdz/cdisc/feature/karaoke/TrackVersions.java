@@ -50,6 +50,7 @@ public final class TrackVersions implements Listener {
     public enum Kind {
         ORIGINAL,
         UNCENSORED,
+        OTHER,
         MINUS;
 
         public String key() {
@@ -69,15 +70,16 @@ public final class TrackVersions implements Listener {
         READY
     }
 
-    // match maps this version's clock onto the original's.
+    // match maps this version's clock onto the original's; gainDb brings it to the original's loudness.
     public record Version(Kind kind, String uri, String title, String source, BeatMatch.Result match,
-                          AudioTrack track, long loadedAt) {
+                          AudioTrack track, long loadedAt, double gainDb) {
     }
 
-    public record View(Status status, Kind active, Kind switching, List<Kind> available, int words) {
+    public record View(Status status, Kind active, Kind switching, List<Kind> available, int words,
+                       List<Long> differsAtMs) {
     }
 
-    private static final int UNCENSORED_CANDIDATES = 4;
+    private static final int UNCENSORED_CANDIDATES = 8;
     private static final int MINUS_CANDIDATES = 5;
     private static final long MAX_TRACK_MS = 12 * 60_000L;
     private static final long DECODE_TIMEOUT_MS = 90_000L;
@@ -104,7 +106,9 @@ public final class TrackVersions implements Listener {
     private final ExecutorService reader = Executors.newCachedThreadPool(r -> thread(r, "cdisc-version-read"));
     private final ExecutorService checker = Executors.newFixedThreadPool(2, r -> thread(r, "cdisc-version-check"));
 
-    private record Found(Version uncensored, Version minus, int words) {
+    // release: where the released recording, which lyrics are timed on, sits in the original.
+    private record Found(Version uncensored, Version other, Version minus, int words, List<Long> differsAtMs,
+                         BeatMatch.Result release) {
     }
 
     // fromMs: where on the original's clock its buffer starts.
@@ -131,6 +135,7 @@ public final class TrackVersions implements Listener {
         volatile Status status = Status.SEARCHING;
         final Map<Kind, Version> versions = new EnumMap<>(Kind.class);
         volatile int words;
+        volatile List<Long> differsAtMs = List.of();
         volatile Kind active = Kind.ORIGINAL;
         volatile Kind switching;
         volatile Kind wanted;
@@ -138,6 +143,7 @@ public final class TrackVersions implements Listener {
         private boolean delivered;
         private final Map<Kind, Standby> standby = new EnumMap<>(Kind.class);
         private final Set<Kind> reloading = EnumSet.noneOf(Kind.class);
+        volatile BeatMatch.Result release;
 
         State(String key) {
             this.key = key;
@@ -173,7 +179,7 @@ public final class TrackVersions implements Listener {
         synchronized List<Kind> available() {
             List<Kind> kinds = new ArrayList<>();
             kinds.add(Kind.ORIGINAL);
-            for (Kind kind : List.of(Kind.UNCENSORED, Kind.MINUS)) {
+            for (Kind kind : List.of(Kind.UNCENSORED, Kind.OTHER, Kind.MINUS)) {
                 if (versions.containsKey(kind)) kinds.add(kind);
             }
             return kinds;
@@ -327,7 +333,7 @@ public final class TrackVersions implements Listener {
     public View view(Block block) {
         State state = states.get(block);
         if (state == null || state.original == null) return null;
-        return new View(state.status, state.active, state.switching, state.available(), state.words);
+        return new View(state.status, state.active, state.switching, state.available(), state.words, state.differsAtMs);
     }
 
     // While someone has the player screen open, the other cuts wait buffered at the playing moment, so
@@ -442,9 +448,21 @@ public final class TrackVersions implements Listener {
     }
 
     public AudioTrackInfo originalInfo(Block block) {
-        State state = states.get(block);
-        AudioTrack original = state == null ? null : state.original;
+        AudioTrack original = originalTrack(block);
         return original == null ? null : original.getInfo();
+    }
+
+    public AudioTrack originalTrack(Block block) {
+        State state = states.get(block);
+        return state == null ? null : state.original;
+    }
+
+    // Lyrics are timed on the released recording, so an upload with more before the song, as a video
+    // with an intro has, reads them on the release's clock once a copy of it is lined up.
+    public long lyricsTime(Block block, long originalMs) {
+        State state = states.get(block);
+        BeatMatch.Result release = state == null || state.original == null ? null : state.release;
+        return release == null ? originalMs : Math.max(0, release.toCandidate(originalMs));
     }
 
     public enum Switch {
@@ -504,10 +522,11 @@ public final class TrackVersions implements Listener {
         };
         state.switching = target;
         Standby ready = state.take(target);
+        double gainDb = version == null ? 0 : version.gainDb();
         boolean started = ready != null
-                ? plugin.getAudioPlayerManager().swapVersion(block, ready.player(), map, done, failed)
+                ? plugin.getAudioPlayerManager().swapVersion(block, ready.player(), map, gainDb, done, failed)
                 : plugin.getAudioPlayerManager().swapVersion(block,
-                target == Kind.ORIGINAL ? state.original.makeClone() : version.track().makeClone(), map, done, failed);
+                target == Kind.ORIGINAL ? state.original.makeClone() : version.track().makeClone(), map, gainDb, done, failed);
         if (!started) {
             state.switching = null;
             if (ready != null) ready.player().destroy();
@@ -525,7 +544,7 @@ public final class TrackVersions implements Listener {
         state.active = Kind.ORIGINAL;
         AudioTrack track = state.original.makeClone();
         track.setPosition(Math.max(0, at));
-        plugin.getAudioPlayerManager().swapVersion(block, track, t -> Math.max(0, at), () -> { }, () -> { });
+        plugin.getAudioPlayerManager().swapVersion(block, track, t -> Math.max(0, at), 0, () -> { }, () -> { });
     }
 
     private void search(Block block, State state, VariantFinder.Song song) {
@@ -583,7 +602,7 @@ public final class TrackVersions implements Listener {
                     () -> findMinus(block, state, original, searched), reader);
 
             List<VariantJudge.Heard> heard = new ArrayList<>();
-            Map<VariantJudge.Heard, AudioTrack> tracks = new LinkedHashMap<>();
+            Map<VariantJudge.Heard, Heard> samples = new LinkedHashMap<>();
             List<VariantFinder.Candidate> candidates = searched.ranked(VariantFinder.Kind.UNCENSORED, info.length,
                     UNCENSORED_CANDIDATES);
             for (int from = 0; from < candidates.size() && states.get(block) == state; from += READ_AT_ONCE) {
@@ -596,19 +615,23 @@ public final class TrackVersions implements Listener {
                     Heard sample = next.join();
                     if (sample == null) continue;
                     heard.add(sample.heard());
-                    tracks.put(sample.heard(), sample.track());
+                    samples.put(sample.heard(), sample);
                 }
-                VariantJudge.Verdict verdict = VariantJudge.judge(heard, info.length);
-                if (verdict.censored() ? verdict.uncensored().match().aligned()
-                        : heard.stream().anyMatch(h -> VariantJudge.cleanCopy(h, heard))) break;
+                if (VariantJudge.judge(heard, info.length, info.author).censored()) break;
             }
-            VariantJudge.Verdict verdict = VariantJudge.judge(heard, info.length);
-            VariantJudge.Heard pick = verdict.censored() ? verdict.uncensored() : null;
-            Version uncensored = pick == null ? null : version(Kind.UNCENSORED, pick.hit(), pick.match(), tracks.get(pick));
+            VariantJudge.Verdict verdict = VariantJudge.judge(heard, info.length, info.author);
+            BeatMatch.Result release = VariantJudge.release(heard);
+            if (release == null) release = releaseFromTopic(block, state, original, searched, heard);
+            if (states.get(block) == state) state.release = release;
+            Version uncensored = verdict.uncensored() == null ? null
+                    : version(Kind.UNCENSORED, samples.get(verdict.uncensored()));
+            Version other = verdict.other() == null ? null : version(Kind.OTHER, samples.get(verdict.other()));
             if (states.get(block) == state) {
                 state.words = verdict.words();
-                if (uncensored != null) {
-                    state.put(uncensored);
+                state.differsAtMs = verdict.differsAtMs();
+                if (uncensored != null) state.put(uncensored);
+                if (other != null) state.put(other);
+                if (uncensored != null || other != null) {
                     refresh(block);
                     deliver(block, state);
                 }
@@ -616,12 +639,14 @@ public final class TrackVersions implements Listener {
 
             Version minus = minusLane.join();
             if (states.get(block) != state) return;
-            found.put(info.identifier, new Found(uncensored, minus, verdict.words()));
+            found.put(info.identifier, new Found(uncensored, other, minus, verdict.words(), verdict.differsAtMs(), release));
             state.checked = true;
             if (plugin.cdiscConfig().isDebug()) {
                 plugin.getLogger().info("Versions of \"" + info.title + "\": "
                         + (verdict.censored() ? verdict.words() + " censored words" : "not censored")
                         + (uncensored == null ? ", no uncensored cut" : ", uncensored at " + uncensored.uri())
+                        + (other == null ? "" : ", another cut differing at " + verdict.differsAtMs() + " ms: " + other.uri())
+                        + (release == null ? "" : ", the release starts " + release.offsetMs() + " ms in")
                         + (minus == null ? ", no instrumental" : ", instrumental at " + minus.uri()));
             }
         } catch (InterruptedException e) {
@@ -633,6 +658,19 @@ public final class TrackVersions implements Listener {
         state.status = Status.READY;
         refresh(block);
         deliver(block, state);
+    }
+
+    // The artist's Topic upload is the release itself, read when no two other uploads agreed on it.
+    private BeatMatch.Result releaseFromTopic(Block block, State state, CompletableFuture<PcmDigest.Digest> original,
+                                              Links links, List<VariantJudge.Heard> heard) {
+        AudioTrack playing = state.original;
+        for (VariantFinder.Hit hit : links.uncensored()) {
+            if (states.get(block) != state) return null;
+            if (!VariantJudge.isTopic(hit.author()) || heard.stream().anyMatch(h -> h.hit().uri().equals(hit.uri()))) continue;
+            Heard sample = listen(original, null, playing, hit, links.loaded());
+            return sample == null ? null : VariantJudge.release(List.of(sample.heard()));
+        }
+        return null;
     }
 
     private Version findMinus(Block block, State state, CompletableFuture<PcmDigest.Digest> original, Links links) {
@@ -649,7 +687,7 @@ public final class TrackVersions implements Listener {
                 if (sample == null || !sample.heard().match().aligned() || !sample.vocalsOut() || states.get(block) != state) {
                     continue;
                 }
-                Version minus = version(Kind.MINUS, sample.heard().hit(), sample.heard().match(), sample.track());
+                Version minus = version(Kind.MINUS, sample);
                 state.put(minus);
                 refresh(block);
                 deliver(block, state);
@@ -684,8 +722,11 @@ public final class TrackVersions implements Listener {
 
     private void apply(Block block, State state, Found cached) {
         if (cached.uncensored() != null) state.put(cached.uncensored());
+        if (cached.other() != null) state.put(cached.other());
         if (cached.minus() != null) state.put(cached.minus());
         state.words = cached.words();
+        state.differsAtMs = cached.differsAtMs();
+        state.release = cached.release();
         state.status = Status.READY;
         state.checked = true;
         refresh(block);
@@ -693,7 +734,7 @@ public final class TrackVersions implements Listener {
     }
 
     // vocalsOut: the sound, not the title, says this cut is the song with its vocals taken out.
-    private record Heard(VariantJudge.Heard heard, AudioTrack track, boolean vocalsOut) {
+    private record Heard(VariantJudge.Heard heard, AudioTrack track, boolean vocalsOut, double gainDb) {
     }
 
     // reference null: only the beat is matched, the vocals are not compared.
@@ -713,7 +754,8 @@ public final class TrackVersions implements Listener {
             if (!match.sameSong()) return null;
             List<VocalDiff.Spot> spots = reference == null ? List.of()
                     : VocalDiff.spots(reference.join(), pcm, match.offsetMs(), match.speed());
-            return new Heard(new VariantJudge.Heard(hit, match, spots), track, PcmDigest.vocalsTakenOut(source, heard));
+            return new Heard(new VariantJudge.Heard(hit, match, spots), track, PcmDigest.vocalsTakenOut(source, heard),
+                    PcmDigest.gainDb(source, heard));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return null;
@@ -723,16 +765,19 @@ public final class TrackVersions implements Listener {
         }
     }
 
-    private Version version(Kind kind, VariantFinder.Hit hit, BeatMatch.Result match, AudioTrack track) {
-        return new Version(kind, hit.uri(), hit.title(), hit.source(), match, track, System.currentTimeMillis());
+    private Version version(Kind kind, Heard sample) {
+        VariantFinder.Hit hit = sample.heard().hit();
+        return new Version(kind, hit.uri(), hit.title(), hit.source(), sample.heard().match(), sample.track(),
+                System.currentTimeMillis(), sample.gainDb());
     }
+
 
     private Version reload(Version stale) {
         try {
             AudioTrack track = load(stale.uri());
             return track == null ? null
                     : new Version(stale.kind(), stale.uri(), stale.title(), stale.source(), stale.match(), track,
-                    System.currentTimeMillis());
+                    System.currentTimeMillis(), stale.gainDb());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return null;

@@ -325,12 +325,13 @@ public final class CarriedLyrics {
         LyricsService.Result result = service.lookup(info);
         if (!result.isFound()) return HIDDEN;
 
-        List<String> lines = window(result.lyrics(), info.position(), own, config);
+        long at = apm.lyricsPosition(origin, info, result.lyrics());
+        List<String> lines = window(result.lyrics(), at, own, config);
         if (lines.isEmpty()) return HIDDEN;
 
         Map<HologramStyle, String> overhead = new HashMap<>();
         for (HologramStyle style : state.styles) {
-            overhead.put(style, String.join("\n", window(result.lyrics(), info.position(), style, config)));
+            overhead.put(style, String.join("\n", window(result.lyrics(), at, style, config)));
         }
         return new Plan(info.title(), lines, overhead);
     }

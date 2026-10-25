@@ -177,6 +177,90 @@ class ConfigUpgradeTest {
     }
 
     @Nested
+    @DisplayName("What the previous version shipped")
+    class Baseline {
+
+        @Test
+        @DisplayName("a reworded value the admin never touched takes the new wording")
+        void replacesUntouchedOldDefault() {
+            String baseline = "cdisc:\n  linked: '&aAccount linked.'\n  volume: 80\n";
+            String bundled = "cdisc:\n  linked: '&aLinked as %s.'\n  volume: 80\n";
+
+            ConfigUpgrade.Outcome out = ConfigUpgrade.merge(bundled, baseline, baseline);
+
+            assertTrue(out.trustworthy);
+            assertEquals(bundled, out.text);
+            assertEquals(List.of("cdisc.linked"), out.updated);
+            assertEquals(0, out.kept);
+        }
+
+        @Test
+        @DisplayName("a value the admin changed stays, even when the default moves")
+        void keepsEditAgainstMovedDefault() {
+            String baseline = "volume: 80\nlanguage: auto\n";
+            String bundled = "volume: 70\nlanguage: en_US\n";
+            String mine = "volume: 35\nlanguage: auto\n";
+
+            ConfigUpgrade.Outcome out = ConfigUpgrade.merge(bundled, mine, baseline);
+
+            assertTrue(out.trustworthy);
+            assertEquals(35, read(out.text).getInt("volume"));
+            assertEquals("en_US", read(out.text).getString("language"));
+            assertEquals(1, out.kept);
+            assertEquals(List.of("language"), out.updated);
+        }
+
+        @Test
+        @DisplayName("with no baseline, or an unreadable one, every differing value is kept as before")
+        void withoutBaselineKeepsEverything() {
+            String bundled = "volume: 70\nlanguage: en_US\n";
+            String mine = "volume: 80\nlanguage: auto\n";
+            String before = ConfigUpgrade.merge(bundled, mine).text;
+
+            for (String baseline : new String[]{null, "volume: [80\n"}) {
+                ConfigUpgrade.Outcome out = ConfigUpgrade.merge(bundled, mine, baseline);
+
+                assertTrue(out.trustworthy);
+                assertEquals(before, out.text);
+                assertEquals(80, read(out.text).getInt("volume"));
+                assertEquals(2, out.kept);
+                assertTrue(out.updated.isEmpty());
+            }
+        }
+
+        @Test
+        @DisplayName("a reworded message reaches a shipped language file, an edited one stays, and it settles")
+        void rewordsShippedLanguage() {
+            String bundled = resource("languages/en_US.yml");
+            YamlConfiguration shipped = ConfigUpgrade.load(bundled);
+            List<String> messages = shipped.getKeys(true).stream()
+                    .filter(path -> shipped.get(path) instanceof String)
+                    .toList();
+            String reworded = messages.get(0);
+            String edited = messages.get(1);
+
+            YamlConfiguration previous = ConfigUpgrade.load(bundled);
+            previous.set(reworded, "&7The wording an older jar shipped.");
+            String baseline = previous.saveToString();
+            YamlConfiguration mine = ConfigUpgrade.load(baseline);
+            mine.set(edited, "&7The admin's own wording.");
+
+            ConfigUpgrade.Outcome first = ConfigUpgrade.merge(bundled, mine.saveToString(), baseline);
+
+            assertTrue(first.trustworthy);
+            YamlConfiguration after = ConfigUpgrade.load(first.text);
+            assertEquals(shipped.getString(reworded), after.getString(reworded));
+            assertEquals("&7The admin's own wording.", after.getString(edited));
+            assertEquals(1, first.updated.size());
+            assertEquals(1, first.kept);
+
+            ConfigUpgrade.Outcome second = ConfigUpgrade.merge(bundled, first.text, bundled);
+            assertEquals(first.text, second.text, "the upgrade did not settle after one pass");
+            assertTrue(second.updated.isEmpty());
+        }
+    }
+
+    @Nested
     @DisplayName("The files actually shipped")
     class Shipped {
 
@@ -192,6 +276,18 @@ class ConfigUpgradeTest {
                 assertEquals(text, out.text, name + " was rewritten when nothing had changed");
                 assertTrue(out.added.isEmpty(), name + " invented keys");
                 assertTrue(out.dropped.isEmpty(), name + " dropped keys");
+            }
+        }
+
+        @Test
+        @DisplayName("merging a bundled file with itself against its own baseline changes nothing")
+        void idempotentAgainstOwnBaseline() {
+            for (String name : ConfigUpgrade.FILES) {
+                String text = resource(name);
+                ConfigUpgrade.Outcome out = ConfigUpgrade.merge(text, text, text);
+                assertTrue(out.trustworthy, name + " failed its own round trip");
+                assertEquals(text, out.text, name + " was rewritten when nothing had changed");
+                assertTrue(out.updated.isEmpty(), name + " updated values that were already current");
             }
         }
 

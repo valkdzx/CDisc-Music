@@ -132,6 +132,11 @@ public final class Config {
         return tokens.yandexAccessToken();
     }
 
+    public void setYandexMusicAccessToken(String token) {
+        tokens.setYandexAccessToken(token);
+        tokens.save();
+    }
+
     public String getVkMusicUserToken() {
         return tokens.vkUserToken();
     }
@@ -157,7 +162,7 @@ public final class Config {
     }
 
     public boolean getYoutubeCustomApi() {
-        return sources.youtubeFallbackApi();
+        return sources.youtubeFallbackApi() || sources.youtubeOnlyBackend();
     }
 
     public boolean isSoundcloudProxyEnabled() {
@@ -169,7 +174,11 @@ public final class Config {
     }
 
     public boolean isYoutubeProxyEnabled() {
-        return sources.youtubeProxy();
+        return sources.youtubeProxy() || sources.youtubeOnlyBackend();
+    }
+
+    public boolean isYoutubeOnlyBackend() {
+        return sources.youtubeOnlyBackend();
     }
 
     public boolean isYoutubeSabrEnabled() {

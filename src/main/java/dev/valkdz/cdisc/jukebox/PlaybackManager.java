@@ -1753,6 +1753,13 @@ public class PlaybackManager {
         track.setPosition(clamped);
     }
 
+    // Where the lyrics stand: their times belong to the record they were taken on, not to this upload.
+    public long lyricsPosition(Block block, PlaybackInfo info, SyncedLyrics lyrics) {
+        TrackVersions versions = plugin.getTrackVersions();
+        if (versions == null || lyrics == null || lyrics == info.ownLyrics()) return info.position();
+        return versions.lyricsTime(block, info.position());
+    }
+
     public long getPosition(Block block) {
         AudioSession session = firstSession(block);
         AudioTrack track = session == null ? null : session.getPlayer().getPlayingTrack();
@@ -1772,17 +1779,20 @@ public class PlaybackManager {
         return original != null ? original : track.getInfo();
     }
 
-    public boolean swapVersion(Block block, AudioTrack track, LongUnaryOperator map, Runnable done, Runnable failed) {
-        return swapVersion(block, track, null, map, done, failed);
+    public boolean swapVersion(Block block, AudioTrack track, LongUnaryOperator map, double gainDb,
+                               Runnable done, Runnable failed) {
+        return swapVersion(block, track, null, map, gainDb, done, failed);
     }
 
     // ready: a player already buffering the other cut near this moment, which can take over at once.
-    public boolean swapVersion(Block block, AudioPlayer ready, LongUnaryOperator map, Runnable done, Runnable failed) {
-        return swapVersion(block, null, ready, map, done, failed);
+    public boolean swapVersion(Block block, AudioPlayer ready, LongUnaryOperator map, double gainDb,
+                               Runnable done, Runnable failed) {
+        return swapVersion(block, null, ready, map, gainDb, done, failed);
     }
 
+    // The volume is the original's own, never the version's now playing; the session adds gainDb.
     private boolean swapVersion(Block block, AudioTrack track, AudioPlayer ready, LongUnaryOperator map,
-                                Runnable done, Runnable failed) {
+                                double gainDb, Runnable done, Runnable failed) {
         AudioSession session = firstSession(block);
         BlockRef ref = blockRefs.get(block);
         if (session == null || ref == null) return false;
@@ -1792,7 +1802,8 @@ public class PlaybackManager {
         int gen = getGeneration(block);
         if (ready == null && current != null) track.setPosition(map.applyAsLong(session.positionOf(current)));
         AudioPlayer incoming = ready != null ? ready : trackLoader.createPlayer();
-        incoming.setVolume(session.getPlayer().getVolume());
+        AudioTrack original = plugin.getTrackVersions() == null ? null : plugin.getTrackVersions().originalTrack(block);
+        incoming.setVolume(original != null ? volumeFor(original) : session.getPlayer().getVolume());
         AudioEventAdapter events = trackEvents(ref, gen, session, "");
         incoming.addListener(new AudioEventAdapter() {
             @Override
@@ -1818,7 +1829,7 @@ public class PlaybackManager {
             }
         });
         if (ready == null) incoming.playTrack(track);
-        session.swapTo(incoming, map, done, failed);
+        session.swapTo(incoming, map, gainDb, done, failed);
         return true;
     }
 

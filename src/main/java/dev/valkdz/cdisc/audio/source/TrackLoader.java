@@ -119,6 +119,9 @@ public class TrackLoader {
     private record Blocked(String title, String author) {}
 
     private final Map<String, Blocked> blockedByRegion = new ConcurrentHashMap<>();
+    private final Map<String, Long> missingVideos = new ConcurrentHashMap<>();
+    private static final int MISSING_REMEMBERED = 256;
+    private static final long MISSING_FOR_MS = 10 * 60_000L;
 
     private static final long REUPLOAD_SLACK_SECONDS = 3;
     private static final String REUPLOAD_PLAN = "reupload";
@@ -380,24 +383,34 @@ public class TrackLoader {
                 customApiResolver.setObserver(info -> remember(info.videoId(), info));
             }
 
-            youtubeAccount.useToken(config.getYoutubeRefreshToken());
-            sabrResolver = new dev.valkdz.cdisc.audio.source.youtube.SabrResolver(
-                    this::sabrIdentity, rcUrl, rcPass, config.isYoutubeSabrEnabled(),
-                    config.isYoutubeAccountEnabled() ? youtubeAccount : null);
-            sabrResolver.warmUp();
+            // A null sabrResolver is what makes loadSmart hand every YouTube load to the backend.
+            boolean onlyBackend = config.isYoutubeOnlyBackend();
+            youtubeAccount.useToken(onlyBackend ? null : config.getYoutubeRefreshToken());
+            if (onlyBackend) {
+                sabrResolver = null;
+                plugin.getLogger().info("YouTube: work-only-on-backend is on; every YouTube load, search "
+                        + "and Spotify match goes to " + BACKEND_BASE);
+            } else {
+                sabrResolver = new dev.valkdz.cdisc.audio.source.youtube.SabrResolver(
+                        this::sabrIdentity, rcUrl, rcPass, config.isYoutubeSabrEnabled(),
+                        config.isYoutubeAccountEnabled() ? youtubeAccount : null);
+                sabrResolver.warmUp();
+            }
 
             java.net.http.HttpClient bridgeHttp = dev.valkdz.cdisc.util.NetProxy.apply(java.net.http.HttpClient.newBuilder())
                     .connectTimeout(java.time.Duration.ofSeconds(10)).build();
 
-            youtubeSearch = new dev.valkdz.cdisc.audio.source.youtube.YouTubeSearch(
-                    bridgeHttp, config.getYoutubeWebClientVersion());
+            youtubeSearch = onlyBackend
+                    ? dev.valkdz.cdisc.audio.source.youtube.YouTubeSearch.viaBackend(bridgeHttp, BACKEND_BASE)
+                    : new dev.valkdz.cdisc.audio.source.youtube.YouTubeSearch(
+                            bridgeHttp, config.getYoutubeWebClientVersion());
 
             spotifyBridge = new dev.valkdz.cdisc.audio.source.spotify.SpotifyBridge(
                     bridgeHttp,
                     youtubeSearch,
-                    config::getSpotifyClientId,
-                    config::getSpotifyClientSecret,
-                    config::getPoTokenBackendUrl,
+                    () -> onlyBackend ? "" : config.getSpotifyClientId(),
+                    () -> onlyBackend ? "" : config.getSpotifyClientSecret(),
+                    () -> onlyBackend ? BACKEND_BASE : config.getPoTokenBackendUrl(),
                     config::getPoTokenBackendPassword,
                     () -> sabrResolver == null ? null : sabrResolver.visitorDataOrNull());
 
@@ -495,6 +508,31 @@ public class TrackLoader {
             return;
         }
         loadFromSources(resolved, handler);
+    }
+
+    private void loadYoutubePlaylist(String identifier, AudioLoadResultHandler handler) {
+        resolveExecutor.submit(() -> {
+            AudioItem item = null;
+            try {
+                for (AudioSourceManager source : sources) {
+                    if (!(source instanceof dev.valkdz.cdisc.audio.source.youtube.YouTubeSourceManager youtube)) continue;
+                    item = youtube.loadItem(identifier);
+                    break;
+                }
+            } catch (LoadException e) {
+                handler.loadFailed(e);
+                return;
+            } catch (RuntimeException e) {
+                handler.loadFailed(new LoadException("Something broke while loading this track: " + e, e));
+                return;
+            }
+            invokeHandler(item, handler);
+        });
+    }
+
+    public boolean isMissing(String videoId) {
+        Long at = videoId == null ? null : missingVideos.get(videoId);
+        return at != null && System.currentTimeMillis() - at < MISSING_FOR_MS;
     }
 
     private void loadFromSources(String identifier, AudioLoadResultHandler handler) {
@@ -643,6 +681,12 @@ public class TrackLoader {
         }
 
         String videoId = dev.valkdz.cdisc.audio.source.youtube.SabrResolver.videoIdOf(resolved);
+        // A YouTube link with no video id in it is a playlist or nothing: no direct read, backend or
+        // file source can play it, and the file source would read the page as a broken audio file.
+        if (videoId == null && !resolved.startsWith("ytsearch:")) {
+            loadYoutubePlaylist(resolved, handler);
+            return;
+        }
         Route known = videoId == null ? null : route(videoId);
 
         if (videoId != null && preferBackend.contains(videoId)) {
@@ -681,6 +725,14 @@ public class TrackLoader {
 
                     if (answer.ageRestricted()) {
                         loadAgeRestricted(resolved, handler);
+                        return;
+                    }
+
+                    if (answer.missing()) {
+                        Bukkit.getLogger().info("[CDisc] YouTube has no video " + videoId + "; nothing to play.");
+                        if (missingVideos.size() > MISSING_REMEMBERED) missingVideos.clear();
+                        missingVideos.put(videoId, System.currentTimeMillis());
+                        handler.noMatches();
                         return;
                     }
 
@@ -730,31 +782,39 @@ public class TrackLoader {
     private void loadViaBackend(String resolved, AudioLoadResultHandler handler,
                                   boolean backendAlreadyTried) {
         resolveExecutor.submit(() -> {
-            AudioTrack backend = null;
-            if (customApiResolver != null && !backendAlreadyTried) {
-                try {
-                    backend = customApiResolver.resolve(resolved);
-                } catch (Exception e) {
-                    backend = null;
-                }
+            try {
+                askBackend(resolved, handler, backendAlreadyTried);
+            } catch (RuntimeException e) {
+                handler.loadFailed(new LoadException("Something broke while loading this track: " + e, e));
             }
-            if (backend != null) {
-                setTrackSourceMetadata(backend, "Custom API (Backend)");
-                announce(backend);
-                invokeHandler(backend, handler);
-                return;
-            }
-
-            AudioTrack replacement = substitute(
-                    dev.valkdz.cdisc.audio.source.youtube.SabrResolver.videoIdOf(resolved));
-            if (replacement != null) {
-                setTrackSourceMetadata(replacement, directLabel(replacement));
-                invokeHandler(replacement, handler);
-                return;
-            }
-            Bukkit.getLogger().severe("[CDisc] No source could load this track.");
-            handler.noMatches();
         });
+    }
+
+    private void askBackend(String resolved, AudioLoadResultHandler handler, boolean backendAlreadyTried) {
+        AudioTrack backend = null;
+        if (customApiResolver != null && !backendAlreadyTried) {
+            try {
+                backend = customApiResolver.resolve(resolved);
+            } catch (Exception e) {
+                backend = null;
+            }
+        }
+        if (backend != null) {
+            setTrackSourceMetadata(backend, "Custom API (Backend)");
+            announce(backend);
+            invokeHandler(backend, handler);
+            return;
+        }
+
+        String videoId = dev.valkdz.cdisc.audio.source.youtube.SabrResolver.videoIdOf(resolved);
+        AudioTrack replacement = videoId == null ? null : substitute(videoId);
+        if (replacement != null) {
+            setTrackSourceMetadata(replacement, directLabel(replacement));
+            invokeHandler(replacement, handler);
+            return;
+        }
+        Bukkit.getLogger().severe("[CDisc] No source could load this track.");
+        handler.noMatches();
     }
 
     private static String directLabel(AudioTrack track) {
@@ -890,8 +950,13 @@ public class TrackLoader {
         return attemptDirect(identifier, discTitle, discAuthor, namesWin).track();
     }
 
-    public record Direct(AudioTrack track, boolean ageRestricted, boolean addressRefused) {
+    // missing: YouTube has no such video at all, which no backend can change.
+    public record Direct(AudioTrack track, boolean ageRestricted, boolean addressRefused, boolean missing) {
         static final Direct NOTHING = new Direct(null, false);
+
+        Direct(AudioTrack track, boolean ageRestricted, boolean addressRefused) {
+            this(track, ageRestricted, addressRefused, false);
+        }
 
         Direct(AudioTrack track, boolean ageRestricted) {
             this(track, ageRestricted, false);
@@ -940,6 +1005,9 @@ public class TrackLoader {
             }
             if (looksRefused(e.getMessage())) {
                 markBlocked(dev.valkdz.cdisc.audio.source.youtube.SabrResolver.videoIdOf(identifier));
+            }
+            if (e instanceof dev.valkdz.cdisc.audio.source.youtube.PlaybackRefused refused && refused.missing()) {
+                return new Direct(null, false, false, true);
             }
             Bukkit.getLogger().warning("[CDisc] The direct read could not serve the track: " + e.getMessage());
             boolean addressRefused = !(e instanceof dev.valkdz.cdisc.audio.source.youtube.PlaybackRefused refused)

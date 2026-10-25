@@ -433,6 +433,7 @@ public class PlayerGuiManager {
                 : switch (view.active()) {
                     case ORIGINAL -> Icons.pick(player, GuiHeads.VERSION_ORIGINAL, Material.MUSIC_DISC_CAT);
                     case UNCENSORED -> Icons.pick(player, GuiHeads.VERSION_UNCENSORED, Material.WRITTEN_BOOK);
+                    case OTHER -> new ItemStack(Material.MUSIC_DISC_MALL);
                     case MINUS -> Icons.pick(player, GuiHeads.VERSION_MINUS, Material.NOTE_BLOCK);
                 };
         ItemMeta meta = item.getItemMeta();
@@ -456,6 +457,11 @@ public class PlayerGuiManager {
         }
         if (view.words() > 0) {
             lore.add(plugin.getMessageManager().get(player, "gui.versions.censored", view.words()));
+        }
+        if (view.available().contains(TrackVersions.Kind.OTHER) && !view.differsAtMs().isEmpty()) {
+            List<String> moments = new ArrayList<>();
+            for (long at : view.differsAtMs()) moments.add(TimeUtils.formatCompact(at));
+            lore.add(plugin.getMessageManager().get(player, "gui.versions.differs", String.join(", ", moments)));
         }
         if (choice) lore.add(plugin.getMessageManager().get(player, "gui.versions.hint"));
         meta.setLore(lore);
@@ -685,14 +691,14 @@ public class PlayerGuiManager {
         lore.add(plugin.getMessageManager().get(player, "gui.lyrics.click_views"));
         lore.add(plugin.getMessageManager().get(player, "gui.lyrics.click_look"));
 
-        lore.addAll(lyricsLore(player, info));
+        lore.addAll(lyricsLore(player, block, info));
 
         meta.setLore(lore);
         item.setItemMeta(meta);
         return item;
     }
 
-    private List<String> lyricsLore(Player player, PlaybackManager.PlaybackInfo info) {
+    private List<String> lyricsLore(Player player, Block block, PlaybackManager.PlaybackInfo info) {
         if (!plugin.cdiscConfig().isLyricsInGui()) return List.of();
 
         if (info == null) return List.of();
@@ -728,7 +734,8 @@ public class PlayerGuiManager {
                         : "gui.lyrics.not_found";
                 return List.of("", plugin.getMessageManager().get(player, key));
             }
-            window = LyricsRenderer.window(result.lyrics(), info.position(), options);
+            long at = plugin.getAudioPlayerManager().lyricsPosition(block, info, result.lyrics());
+            window = LyricsRenderer.window(result.lyrics(), at, options);
         }
         if (window.isEmpty()) return List.of();
 

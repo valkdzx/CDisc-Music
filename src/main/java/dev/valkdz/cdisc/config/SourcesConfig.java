@@ -146,6 +146,10 @@ public final class SourcesConfig {
         return cfg.getBoolean("youtube.proxy", false);
     }
 
+    public boolean youtubeOnlyBackend() {
+        return cfg.getBoolean("youtube.work-only-on-backend", false);
+    }
+
     public int youtubeSignatureTimestamp() {
         return cfg.getInt("youtube.signature-timestamp", 20684);
     }
