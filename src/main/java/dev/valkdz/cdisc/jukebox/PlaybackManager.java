@@ -1620,6 +1620,51 @@ public class PlaybackManager {
 
         // The voice channel is tied to the anchor entity, and an entity cannot follow a
         // player into another world, so both are built again on the other side.
+        rebuildAnchor(block, anchor, playing, where);
+    }
+
+    public void reviveAnchors(org.bukkit.Chunk chunk) {
+        if (voiceBackend == null) return;
+
+        for (Map.Entry<Block, SoundAnchor> entry : anchors.entrySet()) {
+            Block block = entry.getKey();
+            SoundAnchor anchor = entry.getValue();
+            if (!inChunk(block, chunk) || anchor.isAlive()) continue;
+            if (plugin.getPortableJukeboxManager() != null
+                    && plugin.getPortableJukeboxManager().isCarried(block)) continue;
+
+            List<AudioSession> playing = sessions.get(block);
+            if (playing == null || playing.isEmpty()) continue;
+            rebuildAnchor(block, anchor, playing, block.getLocation().add(0.5, 0.5, 0.5));
+        }
+
+        for (Map.Entry<Block, Map<Block, SpeakerOutput>> entry : speakerOutputs.entrySet()) {
+            for (Map.Entry<Block, SpeakerOutput> output : entry.getValue().entrySet()) {
+                if (!inChunk(output.getKey(), chunk) || output.getValue().anchor().isAlive()) continue;
+                detachSpeakerLive(entry.getKey(), output.getKey());
+                attachSpeakerLive(entry.getKey(), output.getKey());
+            }
+        }
+    }
+
+    public boolean hasDeadAnchorIn(org.bukkit.Chunk chunk) {
+        for (Map.Entry<Block, SoundAnchor> entry : anchors.entrySet()) {
+            if (inChunk(entry.getKey(), chunk) && !entry.getValue().isAlive()) return true;
+        }
+        for (Map<Block, SpeakerOutput> attached : speakerOutputs.values()) {
+            for (Map.Entry<Block, SpeakerOutput> output : attached.entrySet()) {
+                if (inChunk(output.getKey(), chunk) && !output.getValue().anchor().isAlive()) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean inChunk(Block block, org.bukkit.Chunk chunk) {
+        return block.getWorld().equals(chunk.getWorld())
+                && block.getX() >> 4 == chunk.getX() && block.getZ() >> 4 == chunk.getZ();
+    }
+
+    private void rebuildAnchor(Block block, SoundAnchor anchor, List<AudioSession> playing, Location where) {
         anchorManager.moveTo(anchor, where);
 
         boolean synced = plugin.getSpeakerGroupManager().isMain(block);

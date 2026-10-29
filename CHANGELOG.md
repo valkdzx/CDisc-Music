@@ -24,6 +24,7 @@
 - Works on Forge servers that also run plugins, such as Mohist, with Simple Voice Chat installed as a Forge mod
 - Fixed: a YouTube video could fail to play when its stream address only kept redirecting
 - Fixed: a YouTube link to a video that does not exist waited for the backend forever; it now says nothing was found at once
+- Fixed: a playing jukebox went silent for good once everyone left its area long enough for the chunk to unload
 
 ## 2.2.2
 

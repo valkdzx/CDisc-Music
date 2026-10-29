@@ -26,6 +26,8 @@ import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.inventory.InventoryMoveItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.world.ChunkLoadEvent;
+import org.bukkit.Chunk;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -333,6 +335,18 @@ public class JukeboxListener implements Listener {
             }
             customDiscBlocks.remove(BlockKey.of(e.getBlock()));
         }
+    }
+
+    // Sound anchors are not persistent, so a chunk unload deletes them while the track plays on.
+    // Spawning inside the load event itself is refused on some servers, hence the tick of delay.
+    @EventHandler
+    public void onChunkLoad(ChunkLoadEvent e) {
+        Chunk chunk = e.getChunk();
+        if (!plugin.getAudioPlayerManager().hasDeadAnchorIn(chunk)) return;
+        Location middle = new Location(chunk.getWorld(), (chunk.getX() << 4) + 8, 0, (chunk.getZ() << 4) + 8);
+        Tasks.regionLater(plugin, middle, () -> {
+            if (chunk.isLoaded()) plugin.getAudioPlayerManager().reviveAnchors(chunk);
+        }, 1L);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
