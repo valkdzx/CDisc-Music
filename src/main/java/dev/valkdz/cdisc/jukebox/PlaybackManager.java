@@ -31,6 +31,7 @@ import dev.valkdz.cdisc.feature.speaker.SpeakerGroup;
 import dev.valkdz.cdisc.feature.speaker.SpeakerSettings;
 import dev.valkdz.cdisc.integration.metrics.CDiscMetrics;
 import dev.valkdz.cdisc.jukebox.queue.DiscQueue;
+import dev.valkdz.cdisc.jukebox.queue.PlayedPolicy;
 import dev.valkdz.cdisc.jukebox.queue.QueueStore;
 import dev.valkdz.cdisc.jukebox.queue.RepeatMode;
 import dev.valkdz.cdisc.util.Tasks;
@@ -68,6 +69,7 @@ public class PlaybackManager {
     // Track-end callbacks read both of these on a track thread while the main thread writes them.
     private final Map<Block, List<AudioSession>> sessions = new ConcurrentHashMap<>();
     private final Map<Block, Integer> generation = new ConcurrentHashMap<>();
+    private final Map<Block, Integer> failedInRow = new ConcurrentHashMap<>();
 
     private final Map<Block, SoundAnchor> anchors = new ConcurrentHashMap<>();
 
@@ -1222,6 +1224,7 @@ public class PlaybackManager {
         detachSpeakers(block);
         removeAnchor(block);
         generation.remove(block);
+        failedInRow.remove(block);
         blockRefs.remove(block);
         repeatModes.remove(block);
         shuffled.remove(block);
@@ -1520,6 +1523,7 @@ public class PlaybackManager {
                     noMatches();
                     return;
                 }
+                failedInRow.remove(here(ref, block));
                 player.playTrack(track);
                 player.setVolume(volumeFor(track));
                 broadcaster.broadcast(here(ref, block), audibleOrigin(here(ref, block)), track, title, author,
@@ -1536,7 +1540,7 @@ public class PlaybackManager {
                 if (fallback != null) {
                     loadInto(here(ref, block), player, fallback, null, title, author, null, gen);
                 } else {
-                    Tasks.region(plugin, here(ref, block), () -> advanceOrStop(here(ref, block), gen));
+                    Tasks.region(plugin, here(ref, block), () -> skipFailed(here(ref, block), gen));
                 }
             }
 
@@ -1544,10 +1548,29 @@ public class PlaybackManager {
                 if (fallback != null) {
                     loadInto(here(ref, block), player, fallback, null, title, author, null, gen);
                 } else {
-                    Tasks.region(plugin, here(ref, block), () -> advanceOrStop(here(ref, block), gen));
+                    Tasks.region(plugin, here(ref, block), () -> skipFailed(here(ref, block), gen));
                 }
             }
         });
+    }
+
+    // An ejecting queue drains itself; one that keeps its discs would cycle failures forever.
+    private void skipFailed(Block block, int gen) {
+        if (generation.getOrDefault(block, 0) != gen) return;
+
+        DiscQueue queue = queues.get(block);
+        int failed = failedInRow.merge(block, 1, Integer::sum);
+        if (queue == null || queue.getPolicy() == PlayedPolicy.EJECT || failed < queue.filledCount()) {
+            advanceOrStop(block, gen);
+            return;
+        }
+
+        Bukkit.getLogger().warning("[CDisc] None of the " + queue.filledCount()
+                + " discs in this jukebox's queue could load; stopping it.");
+        if (block.getState() instanceof Jukebox jukebox) {
+            jukebox.stopPlaying();
+        }
+        stopPlaying(block, gen);
     }
 
     public boolean playInsertedDisc(Block block) {

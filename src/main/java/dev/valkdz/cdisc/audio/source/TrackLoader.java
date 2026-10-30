@@ -694,7 +694,7 @@ public class TrackLoader {
             return;
         }
 
-        if (known != null && Boolean.FALSE.equals(known.allowedHere())) {
+        if (customApiResolver != null && known != null && Boolean.FALSE.equals(known.allowedHere())) {
             Bukkit.getLogger().info("[CDisc] This one is not offered in "
                     + sabrResolver.region() + "; going straight to the backend.");
             loadViaBackend(resolved, handler);
@@ -1020,6 +1020,7 @@ public class TrackLoader {
         if (message == null || !message.contains("will not play")) return false;
 
         String said = message.toUpperCase(java.util.Locale.ROOT);
+        if (said.contains("NOT A BOT")) return false;
         return said.contains("UNPLAYABLE") || said.contains("LOGIN_REQUIRED")
                 || said.contains("ERROR") || said.contains("CONTENT_CHECK_REQUIRED");
     }
