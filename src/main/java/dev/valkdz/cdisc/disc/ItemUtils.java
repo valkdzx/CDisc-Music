@@ -202,6 +202,8 @@ public class ItemUtils {
         pdc.set(LIVE_KEY, PersistentDataType.BYTE, (byte) (hint.live() ? 1 : 0));
         if (hint.allowedHere() != null) {
             pdc.set(GEO_KEY, PersistentDataType.BYTE, (byte) (hint.allowedHere() ? 1 : 0));
+        } else {
+            pdc.remove(GEO_KEY);
         }
         if (hint.plan() != null) {
             pdc.set(PLAN_KEY, PersistentDataType.STRING, hint.plan());

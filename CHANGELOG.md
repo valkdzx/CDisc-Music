@@ -25,6 +25,8 @@
 - Fixed: a YouTube video could fail to play when its stream address only kept redirecting
 - Fixed: a YouTube link to a video that does not exist waited for the backend forever; it now says nothing was found at once
 - Fixed: a playing jukebox went silent for good once everyone left its area long enough for the chunk to unload
+- Fixed: a disc once marked as not offered in the server's country kept that mark for good and, with fallback-api off, never played again; a YouTube bot check no longer counts as such a refusal
+- Fixed: a jukebox whose queued discs all failed to load cycled through them without pause and flooded the console; it now stops after one round
 
 ## 2.2.2
 
