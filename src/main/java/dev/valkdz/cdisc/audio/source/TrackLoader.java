@@ -35,7 +35,7 @@ import java.util.regex.Pattern;
 
 public class TrackLoader {
 
-    private static final String BACKEND_BASE = "https://2281273.xyz/";
+    private volatile String backendBase;
     private static final Pattern TWITCH_URL = Pattern.compile(
             "^https?://(?:www\\.|go\\.|m\\.)?twitch\\.tv/([A-Za-z0-9_]{2,25})/?(?:\\?.*)?$");
 
@@ -348,6 +348,9 @@ public class TrackLoader {
 
     public TrackLoader(Main plugin) {
         this.plugin = plugin;
+        BackendNodes nodes = new BackendNodes(plugin);
+        backendBase = nodes.baseUrl();
+        dev.valkdz.cdisc.config.SourcesConfig.selectBackendBase(backendBase);
         registerSources();
         dev.valkdz.cdisc.util.Tasks.asyncTimer(plugin, this::keepAccountFresh, 20 * 60, 20 * 60);
     }
@@ -378,7 +381,7 @@ public class TrackLoader {
 
             boolean customApi = config.getYoutubeCustomApi();
             boolean useProxy = config.isYoutubeProxyEnabled();
-            customApiResolver = customApi ? new CustomYoutubeApiResolver(BACKEND_BASE, useProxy) : null;
+            customApiResolver = customApi ? new CustomYoutubeApiResolver(backendBase, useProxy) : null;
             if (customApiResolver != null) {
                 customApiResolver.setObserver(info -> remember(info.videoId(), info));
             }
@@ -389,7 +392,7 @@ public class TrackLoader {
             if (onlyBackend) {
                 sabrResolver = null;
                 plugin.getLogger().info("YouTube: work-only-on-backend is on; every YouTube load, search "
-                        + "and Spotify match goes to " + BACKEND_BASE);
+                        + "and Spotify match goes to " + backendBase);
             } else {
                 sabrResolver = new dev.valkdz.cdisc.audio.source.youtube.SabrResolver(
                         this::sabrIdentity, rcUrl, rcPass, config.isYoutubeSabrEnabled(),
@@ -401,7 +404,7 @@ public class TrackLoader {
                     .connectTimeout(java.time.Duration.ofSeconds(10)).build();
 
             youtubeSearch = onlyBackend
-                    ? dev.valkdz.cdisc.audio.source.youtube.YouTubeSearch.viaBackend(bridgeHttp, BACKEND_BASE)
+                    ? dev.valkdz.cdisc.audio.source.youtube.YouTubeSearch.viaBackend(bridgeHttp, backendBase)
                     : new dev.valkdz.cdisc.audio.source.youtube.YouTubeSearch(
                             bridgeHttp, config.getYoutubeWebClientVersion());
 
@@ -410,7 +413,7 @@ public class TrackLoader {
                     youtubeSearch,
                     () -> onlyBackend ? "" : config.getSpotifyClientId(),
                     () -> onlyBackend ? "" : config.getSpotifyClientSecret(),
-                    () -> onlyBackend ? BACKEND_BASE : config.getPoTokenBackendUrl(),
+                    () -> onlyBackend ? backendBase : config.getPoTokenBackendUrl(),
                     config::getPoTokenBackendPassword,
                     () -> sabrResolver == null ? null : sabrResolver.visitorDataOrNull());
 
@@ -474,6 +477,9 @@ public class TrackLoader {
     }
 
     public void reloadSources() {
+        BackendNodes nodes = new BackendNodes(plugin);
+        backendBase = nodes.baseUrl();
+        dev.valkdz.cdisc.config.SourcesConfig.selectBackendBase(backendBase);
         registerSources();
     }
 
@@ -1044,7 +1050,7 @@ public class TrackLoader {
         synchronized (this) {
             if (ageGateApi == null) {
                 ageGateApi = new CustomYoutubeApiResolver(
-                        BACKEND_BASE, plugin.cdiscConfig().isYoutubeProxyEnabled());
+                        backendBase, plugin.cdiscConfig().isYoutubeProxyEnabled());
             }
             return ageGateApi;
         }

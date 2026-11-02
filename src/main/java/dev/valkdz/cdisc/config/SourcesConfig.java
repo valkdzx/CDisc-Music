@@ -12,11 +12,15 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.ArrayList;
+import java.util.Map;
+import dev.valkdz.cdisc.audio.source.BackendNodes;
 
 public final class SourcesConfig {
 
     public static final String FILE_NAME = "sources.yml";
 
+    private static volatile String selectedBackendBase = "https://2281273.xyz";
     private final Main plugin;
     private final File file;
     private FileConfiguration cfg;
@@ -115,15 +119,53 @@ public final class SourcesConfig {
 
     public String soundcloudProxyUrl() {
         String url = cfg.getString("soundcloud.proxy-url");
-        return url == null || url.isBlank() ? "https://2281273.xyz/soundcloud" : url.trim();
+        return routeDefaultNode(url, "soundcloud");
     }
 
     public String yandexMusicBackendUrl() {
-        return blankable("yandex-music.backend-url");
+        return routeDefaultNode(cfg.getString("yandex-music.backend-url"), "yandex");
     }
 
     public String vkMusicBackendUrl() {
-        return blankable("vk-music.backend-url");
+        return routeDefaultNode(cfg.getString("vk-music.backend-url"), "vk");
+    }
+
+    public List<BackendNodes.Node> backendNodes() {
+        List<Map<?, ?>> configured = cfg.getMapList("nodes.list");
+        List<BackendNodes.Node> nodes = new ArrayList<>();
+        for (Map<?, ?> row : configured) {
+            Object name = row.get("name"), url = row.get("url");
+            if (name == null || url == null || url.toString().isBlank()) continue;
+            String clean = url.toString().trim().replaceAll("/+$", "");
+            if (!clean.matches("https?://[^\\s]+")) continue;
+            nodes.add(new BackendNodes.Node(name.toString().trim(), clean));
+        }
+        if (nodes.isEmpty()) nodes.add(new BackendNodes.Node("main", "https://2281273.xyz"));
+        return List.copyOf(nodes);
+    }
+
+    public int backendNodeTimeoutMs() {
+        return Math.max(500, Math.min(10000, cfg.getInt("nodes.probe-timeout-ms", 3000)));
+    }
+
+    public String routeDefaultNode(String configured, String path) {
+        if (configured == null || configured.isBlank()) return "";
+        String clean = configured.trim();
+        if (clean.equals("https://2281273.xyz/" + path)
+                || clean.equals("https://node1.2281273.xyz/" + path)) {
+            return selectedBackendBase + "/" + path;
+        }
+        return clean;
+    }
+
+    public static void selectBackendBase(String base) {
+        if (base != null && !base.isBlank()) selectedBackendBase = base.replaceAll("/+$", "");
+    }
+
+    public String poTokenBackendUrl() {
+        String url = cfg.getString("youtube.po-token-backend.url",
+                "https://2281273.xyz/cdisc/public-youtube-data").trim();
+        return routeDefaultNode(url, "cdisc/public-youtube-data");
     }
 
     private String blankable(String path) {

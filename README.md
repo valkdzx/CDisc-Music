@@ -65,6 +65,19 @@ but missing its key, or works-until-it-doesn't. Run it from the console too.
 Most "it just says track not found" reports are a source that was never
 configured, and this is the command that says which.
 
+### Backend nodes
+
+CDisc checks every configured backend URL when the plugin starts and after
+`/cdisc admin reload`. It measures HTTP response time from the Minecraft server,
+then selects the reachable node with the lowest latency. The main node is the
+fallback if none answer and wins ties.
+
+Edit `nodes.list` in `sources.yml` to add or remove nodes. Each node must expose
+the same CDisc API routes as the public backend. The `h1cloud` entry is a
+configuration slot: set its public HTTPS URL to enable your deployment. An
+explicit service URL, such as `youtube.po-token-backend.url`, continues to use
+that URL directly.
+
 ## The other sources
 
 | Source | Prefix | Needs |
