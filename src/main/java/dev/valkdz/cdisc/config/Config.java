@@ -145,6 +145,14 @@ public final class Config {
         return sources.yandexMusicBackendUrl();
     }
 
+    public java.util.List<dev.valkdz.cdisc.audio.source.BackendNodes.Node> getBackendNodes() {
+        return sources.backendNodes();
+    }
+
+    public int getBackendNodeTimeoutMs() {
+        return sources.backendNodeTimeoutMs();
+    }
+
     public String getVkMusicBackendUrl() {
         return sources.vkMusicBackendUrl();
     }
@@ -250,7 +258,8 @@ public final class Config {
 
     public String getPoTokenBackendUrl() {
         String configured = sources.poTokenBackendUrl();
-        return configured.isBlank() ? tokens.poTokenBackendUrl() : configured;
+        if (!configured.isBlank()) return configured;
+        return sources.routeDefaultNode(tokens.poTokenBackendUrl(), "cdisc/public-youtube-data");
     }
 
     public int getPoTokenTimeoutSeconds() {

@@ -9,6 +9,21 @@ proxy:
   # Its login, if it has one, goes in tokens.yml. /cdisc admin reload applies a change.
   address: ""
 
+### Backend nodes
+# On startup CDisc probes every enabled URL from the Minecraft server and uses
+# the reachable node with the shortest HTTP round trip. A custom URL should expose
+# the same CDisc backend API paths as the public nodes. h1cloud is ready to fill
+# in with the URL assigned to your h1cloud deployment.
+nodes:
+  probe-timeout-ms: 3000
+  list:
+    - name: main
+      url: 'https://2281273.xyz'
+    - name: germany
+      url: 'https://node1.2281273.xyz'
+    - name: h1cloud
+      url: ''
+
 ### Which sources are available
 # Turning one off unregisters it: its links stop resolving and its search prefix stops working.
 enabled:
