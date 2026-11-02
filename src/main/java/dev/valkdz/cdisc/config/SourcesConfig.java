@@ -220,11 +220,6 @@ public final class SourcesConfig {
         return url == null ? "" : url.trim();
     }
 
-    public String poTokenBackendUrl() {
-        return cfg.getString("youtube.po-token-backend.url",
-                "https://2281273.xyz/cdisc/public-youtube-data").trim();
-    }
-
     public int poTokenTimeoutSeconds() {
         return Math.max(5, cfg.getInt("youtube.po-token-backend.timeout-seconds", 60));
     }
