@@ -8,6 +8,7 @@ import de.maxhenkel.voicechat.api.audiochannel.EntityAudioChannel;
 import de.maxhenkel.voicechat.api.audiochannel.LocationalAudioChannel;
 import de.maxhenkel.voicechat.api.audiochannel.StaticAudioChannel;
 import de.maxhenkel.voicechat.api.opus.OpusEncoder;
+import de.maxhenkel.voicechat.api.opus.OpusEncoderMode;
 import dev.valkdz.cdisc.feature.speaker.SpeakerSettings;
 import dev.valkdz.cdisc.util.Tasks;
 import dev.valkdz.cdisc.voice.PcmShaper;
@@ -144,6 +145,11 @@ public class SimpleVoiceChatBackend implements VoiceBackend {
         }
 
         private static OpusEncoder openEncoder(VoicechatServerApi api) {
+            // Music, not speech: the server's default mode is VOIP, tuned for voices.
+            try {
+                return api.createEncoder(OpusEncoderMode.AUDIO);
+            } catch (Exception | LinkageError ignored) {
+            }
             try {
                 return api.createEncoder();
             } catch (Exception e) {
