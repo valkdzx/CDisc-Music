@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.4
+
+- Jukeboxes sound clearer through Simple Voice Chat: music is encoded in Opus's music mode instead of the speech mode Simple Voice Chat uses by default
+
 ## 2.2.3
 
 > **Warning:** auto-update no longer exists. Every update after this one has to be downloaded by hand from [Modrinth](https://modrinth.com/plugin/cdisc-music).
@@ -27,7 +31,6 @@
 - Fixed: a playing jukebox went silent for good once everyone left its area long enough for the chunk to unload
 - Fixed: a disc once marked as not offered in the server's country kept that mark for good and, with fallback-api off, never played again; a YouTube bot check no longer counts as such a refusal
 - Fixed: a jukebox whose queued discs all failed to load cycled through them without pause and flooded the console; it now stops after one round
-- Jukeboxes sound clearer through Simple Voice Chat: music is encoded in Opus's music mode instead of the speech mode Simple Voice Chat uses by default
 
 ## 2.2.2
 
