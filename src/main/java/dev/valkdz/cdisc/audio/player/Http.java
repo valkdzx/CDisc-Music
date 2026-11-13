@@ -39,7 +39,7 @@ public final class Http {
         HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url)).timeout(TIMEOUT)
                 .header("User-Agent", USER_AGENT);
         for (int i = 0; i + 1 < headers.length; i += 2) builder.setHeader(headers[i], headers[i + 1]);
-        return builder;
+        return BackendKeys.apply(builder, builder.build().uri());
     }
 
     public static HttpResponse<byte[]> send(HttpRequest request) throws IOException {
@@ -105,6 +105,8 @@ public final class Http {
                     .header("User-Agent", USER_AGENT)
                     .timeout(TIMEOUT);
             for (int i = 0; i + 1 < headers.length; i += 2) builder.setHeader(headers[i], headers[i + 1]);
+            // Per hop, so a redirect away from a node leaves the node's key behind.
+            BackendKeys.apply(builder, target);
             if (from > 0 || to >= 0) {
                 builder.header("Range", "bytes=" + from + "-" + (to >= 0 ? String.valueOf(to) : ""));
             }

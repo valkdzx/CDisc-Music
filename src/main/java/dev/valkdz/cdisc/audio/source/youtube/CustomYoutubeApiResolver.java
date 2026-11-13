@@ -196,7 +196,8 @@ public class CustomYoutubeApiResolver {
     private CompletableFuture<String> locationAsync(String streamUrl) {
         if (proxy) return CompletableFuture.completedFuture(streamUrl);
 
-        HttpRequest request = HttpRequest.newBuilder(URI.create(streamUrl))
+        URI target = URI.create(streamUrl);
+        HttpRequest request = dev.valkdz.cdisc.audio.player.BackendKeys.apply(HttpRequest.newBuilder(target), target)
                 .timeout(Duration.ofSeconds(6))
                 .method("HEAD", HttpRequest.BodyPublishers.noBody())
                 .build();
@@ -275,7 +276,8 @@ public class CustomYoutubeApiResolver {
     }
 
     private CompletableFuture<Json> getJson(String path) {
-        HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + path))
+        URI target = URI.create(baseUrl + path);
+        HttpRequest request = dev.valkdz.cdisc.audio.player.BackendKeys.apply(HttpRequest.newBuilder(target), target)
                 .timeout(Duration.ofSeconds(6))
                 .GET()
                 .build();

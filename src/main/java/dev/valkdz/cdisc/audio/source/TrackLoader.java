@@ -351,6 +351,8 @@ public class TrackLoader {
         BackendNodes nodes = new BackendNodes(plugin);
         backendBase = nodes.baseUrl();
         dev.valkdz.cdisc.config.SourcesConfig.selectBackendBase(backendBase);
+        dev.valkdz.cdisc.audio.player.BackendKeys.ensure(backendBase, plugin.getDataFolder().toPath(),
+                plugin.getLogger());
         registerSources();
         dev.valkdz.cdisc.util.Tasks.asyncTimer(plugin, this::keepAccountFresh, 20 * 60, 20 * 60);
     }
@@ -480,6 +482,8 @@ public class TrackLoader {
         BackendNodes nodes = new BackendNodes(plugin);
         backendBase = nodes.baseUrl();
         dev.valkdz.cdisc.config.SourcesConfig.selectBackendBase(backendBase);
+        dev.valkdz.cdisc.audio.player.BackendKeys.ensure(backendBase, plugin.getDataFolder().toPath(),
+                plugin.getLogger());
         registerSources();
     }
 

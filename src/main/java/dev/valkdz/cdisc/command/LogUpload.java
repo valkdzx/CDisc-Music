@@ -43,6 +43,7 @@ final class LogUpload {
     private static final String HIDDEN = "[hidden by CDisc]";
 
     private static final Pattern GOOGLE_TOKEN = Pattern.compile("1//[0-9A-Za-z_-]{20,}|ya29\\.[0-9A-Za-z._-]+");
+    private static final Pattern BACKEND_KEY = Pattern.compile("\\bcd_[0-9a-f]{12}_[A-Za-z0-9_-]{16,}");
     private static final Pattern LONG_TOKEN = Pattern.compile("[A-Za-z0-9_%-]{100,}={0,2}");
     private static final Pattern DOTTED_TOKEN = Pattern.compile(
             "\\b[MNO][A-Za-z0-9_-]{23,27}\\.[A-Za-z0-9_-]{6}\\.[A-Za-z0-9_-]{27,40}\\b"
@@ -163,6 +164,7 @@ final class LogUpload {
 
     static String hideTokens(String text) {
         text = GOOGLE_TOKEN.matcher(text).replaceAll(HIDDEN);
+        text = BACKEND_KEY.matcher(text).replaceAll(HIDDEN);
         text = DOTTED_TOKEN.matcher(text).replaceAll(HIDDEN);
         text = YAML_EXCERPT.matcher(text).replaceAll("$1" + HIDDEN + "$2");
         return LONG_TOKEN.matcher(text).replaceAll(HIDDEN);

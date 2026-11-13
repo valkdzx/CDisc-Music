@@ -63,9 +63,10 @@ public final class YouTubeSearch {
     private HttpRequest request(String query, String visitorData, int limit) {
         if (backendBase == null) return request(query, visitorData);
 
-        return HttpRequest.newBuilder(URI.create(backendBase + "/search?q="
-                        + java.net.URLEncoder.encode(query, java.nio.charset.StandardCharsets.UTF_8)
-                        + "&limit=" + Math.max(1, Math.min(20, limit))))
+        URI target = URI.create(backendBase + "/search?q="
+                + java.net.URLEncoder.encode(query, java.nio.charset.StandardCharsets.UTF_8)
+                + "&limit=" + Math.max(1, Math.min(20, limit)));
+        return dev.valkdz.cdisc.audio.player.BackendKeys.apply(HttpRequest.newBuilder(target), target)
                 .header("Accept", "application/json")
                 .timeout(Duration.ofSeconds(20))
                 .GET()

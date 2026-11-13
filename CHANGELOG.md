@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Backend keys: a node that issues keys gives this server one of its own on first start, kept in `backend-keys.properties` and sent with every request to that node, so the node counts its limits per server rather than per address. Nothing to configure; nodes that issue no keys work as before
+
 ## 2.2.4
 
 - Jukeboxes sound clearer through Simple Voice Chat: music is encoded in Opus's music mode instead of the speech mode Simple Voice Chat uses by default

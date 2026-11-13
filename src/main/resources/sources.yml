@@ -14,6 +14,8 @@ proxy:
 # the reachable node with the shortest HTTP round trip. A custom URL should expose
 # the same CDisc backend API paths as the public nodes. h1cloud is ready to fill
 # in with the URL assigned to your h1cloud deployment.
+# A node that issues keys gives this server one on first start; it is kept in
+# backend-keys.properties and needs no setting here.
 nodes:
   probe-timeout-ms: 3000
   list:

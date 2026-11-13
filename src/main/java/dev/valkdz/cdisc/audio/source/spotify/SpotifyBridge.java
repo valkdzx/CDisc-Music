@@ -141,6 +141,7 @@ public final class SpotifyBridge {
 
         String password = backendPassword.get();
         if (!blank(password)) request.header("Authorization", "Bearer " + password);
+        dev.valkdz.cdisc.audio.player.BackendKeys.apply(request, request.build().uri());
 
         HttpResponse<String> response =
                 http.send(request.build(), HttpResponse.BodyHandlers.ofString());
@@ -395,6 +396,7 @@ public final class SpotifyBridge {
 
         String password = backendPassword.get();
         if (!blank(password)) request.header("Authorization", "Bearer " + password);
+        dev.valkdz.cdisc.audio.player.BackendKeys.apply(request, request.build().uri());
 
         HttpResponse<String> response =
                 http.send(request.build(), HttpResponse.BodyHandlers.ofString());

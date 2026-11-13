@@ -252,7 +252,8 @@ public final class LocalDownloader {
 
             HttpRequest request;
             try {
-                HttpRequest.Builder building = HttpRequest.newBuilder(URI.create(current))
+                HttpRequest.Builder building = dev.valkdz.cdisc.audio.player.BackendKeys.apply(
+                                HttpRequest.newBuilder(URI.create(current)), URI.create(current))
                         .header("User-Agent", "CDisc/" + plugin.getDescription().getVersion())
                         .header("Accept", "*/*")
                         .timeout(Duration.ofSeconds(timeout))

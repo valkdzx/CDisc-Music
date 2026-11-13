@@ -53,6 +53,7 @@ public final class PoTokenBackend {
             request.header("Authorization", "Bearer " + password);
         }
 
+        dev.valkdz.cdisc.audio.player.BackendKeys.apply(request, URI.create(url));
         return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
 
