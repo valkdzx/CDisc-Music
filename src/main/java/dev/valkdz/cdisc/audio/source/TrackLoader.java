@@ -99,6 +99,7 @@ public class TrackLoader {
     private final java.util.concurrent.atomic.AtomicInteger directMisses =
             new java.util.concurrent.atomic.AtomicInteger();
     private volatile long directPausedUntil;
+    private volatile boolean switchedSinceSuccess;
 
     public CompletableFuture<List<CustomYoutubeApiResolver.Hit>> searchBackend(String query, int limit) {
         if (customApiResolver == null || isBlank(query)) {
@@ -719,7 +720,10 @@ public class TrackLoader {
                 .whenComplete((direct, ex) -> {
                     Direct answer = direct == null ? Direct.NOTHING : direct;
 
-                    if (answer.track() != null) directMisses.set(0);
+                    if (answer.track() != null) {
+                        directMisses.set(0);
+                        switchedSinceSuccess = false;
+                    }
                     if (answer.addressRefused()) noteDirectMiss();
 
                     if (answer.track() != null) {
@@ -751,10 +755,16 @@ public class TrackLoader {
     // A server whose address YouTube distrusts fails every direct read, each costing a second or
     // more before the backend is asked, so after a few in a row the backend goes first for a while.
     private void noteDirectMiss() {
-        if (customApiResolver == null) return;
         if (directMisses.incrementAndGet() < DIRECT_MISSES_TO_PAUSE) return;
-
         directMisses.set(0);
+
+        // Only once both IP versions have been refused in turn is the backend put first.
+        boolean firstSwitch = !switchedSinceSuccess;
+        if (dev.valkdz.cdisc.util.IpFamily.flip(plugin.getLogger())) {
+            switchedSinceSuccess = true;
+            if (firstSwitch) return;
+        }
+        if (customApiResolver == null) return;
         directPausedUntil = System.currentTimeMillis() + DIRECT_PAUSE_MS;
         Bukkit.getLogger().info("[CDisc] YouTube refused this server's direct reads "
                 + DIRECT_MISSES_TO_PAUSE + " times in a row; playing YouTube through the backend for the next "
@@ -1016,6 +1026,10 @@ public class TrackLoader {
                 return new Direct(null, false, false, true);
             }
             Bukkit.getLogger().warning("[CDisc] The direct read could not serve the track: " + e.getMessage());
+            String accountSaid = sabrResolver.takeAccountProblem();
+            if (accountSaid != null) {
+                Bukkit.getLogger().warning("[CDisc] The linked YouTube account couldn't play it either, " + accountSaid);
+            }
             boolean addressRefused = !(e instanceof dev.valkdz.cdisc.audio.source.youtube.PlaybackRefused refused)
                     || refused.botCheck();
             return new Direct(null, false, addressRefused);

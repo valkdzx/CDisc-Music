@@ -9,6 +9,11 @@ proxy:
   # Its login, if it has one, goes in tokens.yml. /cdisc admin reload applies a change.
   address: ""
 
+  # IP version HTTPS requests go out over: any, ipv4, ipv6 or auto. any leaves it to the system.
+  # auto starts on IPv4 and switches to the other version after 3 YouTube refusals in a row.
+  # A host without the chosen version is reached over the other. Ignored while address is set.
+  ip-version: any
+
 ### Backend nodes
 # On startup CDisc probes every enabled URL from the Minecraft server and uses
 # the reachable node with the shortest HTTP round trip. A custom URL should expose
@@ -20,7 +25,7 @@ nodes:
     - name: main
       url: 'https://2281273.xyz'
     - name: germany
-      url: 'https://node1.2281273.xyz'
+      url: 'https://de.2281273.xyz'
     - name: h1cloud
       url: ''
 
@@ -137,6 +142,7 @@ youtube:
 
   # Videos YouTube shows only to signed-in viewers (age-restricted ones) play through the
   # account linked with /cdisc admin oauth-setup, asked as a Samsung TV for a direct stream.
+  # So does a video refused with YouTube's "confirm you're not a bot" check.
   # A disc learns this when it is written, so it skips the VISIONOS try on every play after.
   # Use a spare Google account: YouTube may restrict one used this way. The sign-in is kept in
   # tokens.yml; false leaves it there unused. Without one, these videos go to the backend.

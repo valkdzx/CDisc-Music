@@ -240,6 +240,10 @@ public final class Config {
         return sources.proxyAddress();
     }
 
+    public String getIpVersion() {
+        return sources.ipVersion();
+    }
+
     public String getProxyUsername() {
         return tokens.proxyUsername();
     }

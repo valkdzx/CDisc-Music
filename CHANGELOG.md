@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.2.5
+
+- `proxy.ip-version` in sources.yml picks whether requests go out over IPv4 or IPv6. `auto` switches to the other version by itself when YouTube keeps refusing the current one
+- Fixed: the Germany backend node was always reported unavailable; it now lives at `de.2281273.xyz`, and an untouched sources.yml picks up the new address by itself
+- Fixed: a jukebox's beacon range level went back to 0 on every restart and whenever its music stopped; the jukebox now keeps it
+- Fixed: after a crash, jukeboxes didn't resume; what is playing is now saved every 30 seconds, not only on a clean shutdown
+- Fixed: on a jukebox resumed after a restart, changing a setting such as its volume started the disc's vanilla song on top of the music
+- Fixed: changing a setting or the queue of a stopped jukebox could start its disc by itself
+- Fixed: YouTube's player script b485e332 broke CDisc's own signature solver, which took the linked account and the embedded player down for every video; a statement of the player that fails no longer stops the rest
+- When the linked YouTube account can't play a video either, the console says why instead of nothing
+- Fixed: a video refused with YouTube's "confirm you're not a bot" check never tried the account linked with `/cdisc admin oauth-setup`; it now plays through it, and for the next 10 minutes other videos go to the account first
+- Fixed: stopping the server with lyrics on display threw an error and skipped the rest of the shutdown, the final queue save included
+
 ## 2.2.4
 
 - Jukeboxes sound clearer through Simple Voice Chat: music is encoded in Opus's music mode instead of the speech mode Simple Voice Chat uses by default

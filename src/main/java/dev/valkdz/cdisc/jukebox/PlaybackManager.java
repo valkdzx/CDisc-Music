@@ -90,6 +90,7 @@ public class PlaybackManager {
     private final java.util.Set<Block> shuffled = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     private final Map<Block, Integer> beaconRangeLevel = new ConcurrentHashMap<>();
+    private final org.bukkit.NamespacedKey beaconKey;
 
     private VoiceBackend voiceBackend;
     private float distance;
@@ -104,6 +105,7 @@ public class PlaybackManager {
         this.broadcaster = new NowPlayingBroadcaster(plugin);
         this.anchorManager = new AnchorManager(plugin);
         this.queueStore = new QueueStore(plugin);
+        this.beaconKey = new org.bukkit.NamespacedKey(plugin, "beacon_range");
     }
 
     public void startQueuePersistence() {
@@ -875,6 +877,11 @@ public class PlaybackManager {
 
         String resolved = trackLoader.resolveQuery(query);
         if (resolved == null || voiceBackend == null) return;
+
+        // A start that skipped the disc-insert listener (resume after restart, API, queue) must still
+        // hide the vanilla song, which any later Jukebox.update() would otherwise restart out loud.
+        JukeboxListener listener = plugin.getJukeboxListener();
+        if (listener != null) listener.markCustomDisc(block);
 
         // Anything left here would keep playing unheard and make the next disc
         // look like it is already running.
@@ -1709,6 +1716,8 @@ public class PlaybackManager {
         moveEntry(repeatModes, from, to);
         moveEntry(queues, from, to);
         moveEntry(beaconRangeLevel, from, to);
+        Integer beacon = beaconRangeLevel.get(to);
+        if (beacon != null) storeBeaconRangeLevel(to, beacon);
         moveEntry(anchors, from, to);
 
         if (shuffled.remove(from)) shuffled.add(to);
@@ -1749,7 +1758,33 @@ public class PlaybackManager {
     }
 
     public int getBeaconRangeLevel(Block block) {
-        return beaconRangeLevel.getOrDefault(block, 0);
+        Integer known = beaconRangeLevel.get(block);
+        if (known != null) return known;
+        // Asked from track threads too; a block entity may only be read by its owner thread.
+        if (!Tasks.owns(block.getLocation()) || !(block.getState() instanceof Jukebox jukebox)) return 0;
+
+        Integer stored = jukebox.getPersistentDataContainer()
+                .get(beaconKey, org.bukkit.persistence.PersistentDataType.INTEGER);
+        int level = stored == null ? 0 : Math.max(0, stored);
+        beaconRangeLevel.put(block, level);
+        return level;
+    }
+
+    private void storeBeaconRangeLevel(Block block, int level) {
+        if (!Tasks.owns(block.getLocation())) {
+            if (plugin.isEnabled()) Tasks.region(plugin, block, () -> storeBeaconRangeLevel(block, level));
+            return;
+        }
+        if (!(block.getState() instanceof Jukebox jukebox)) return;
+
+        org.bukkit.persistence.PersistentDataContainer pdc = jukebox.getPersistentDataContainer();
+        if (level <= 0) {
+            if (!pdc.has(beaconKey, org.bukkit.persistence.PersistentDataType.INTEGER)) return;
+            pdc.remove(beaconKey);
+        } else {
+            pdc.set(beaconKey, org.bukkit.persistence.PersistentDataType.INTEGER, level);
+        }
+        JukeboxListener.updateQuietly(jukebox);
     }
 
     public float effectiveDistance(Block block) {
@@ -1758,11 +1793,9 @@ public class PlaybackManager {
     }
 
     public void setBeaconRangeLevel(Block block, int level) {
-        if (level <= 0) {
-            beaconRangeLevel.remove(block);
-        } else {
-            beaconRangeLevel.put(block, level);
-        }
+        level = Math.max(0, level);
+        beaconRangeLevel.put(block, level);
+        storeBeaconRangeLevel(block, level);
 
         List<AudioSession> list = sessions.get(block);
         if (list == null || list.isEmpty()) return;

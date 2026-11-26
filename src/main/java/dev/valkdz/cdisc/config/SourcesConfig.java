@@ -152,7 +152,8 @@ public final class SourcesConfig {
         if (configured == null || configured.isBlank()) return "";
         String clean = configured.trim();
         if (clean.equals("https://2281273.xyz/" + path)
-                || clean.equals("https://node1.2281273.xyz/" + path)) {
+                || clean.equals("https://node1.2281273.xyz/" + path)
+                || clean.equals("https://de.2281273.xyz/" + path)) {
             return selectedBackendBase + "/" + path;
         }
         return clean;
@@ -212,6 +213,11 @@ public final class SourcesConfig {
     public String proxyAddress() {
         String address = cfg.getString("proxy.address");
         return address == null ? "" : address.trim();
+    }
+
+    public String ipVersion() {
+        String version = cfg.getString("proxy.ip-version");
+        return version == null ? "any" : version.trim();
     }
 
     public String remoteCipherUrl() {

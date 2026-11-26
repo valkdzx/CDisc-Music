@@ -227,6 +227,7 @@ public final class YoutubeCipher {
             boolean windowFirst = root.getFirstChild() != root.getLastChild();
             StringBuilder source = new StringBuilder(script);
             List<String> names = new ArrayList<>();
+            List<AstNode> guarded = new ArrayList<>();
 
             for (Node child = body.getFirstChild(); child != null; child = child.getNext()) {
                 AstNode statement = (AstNode) child;
@@ -239,6 +240,7 @@ public final class YoutubeCipher {
                     blank(source, statement);
                     continue;
                 }
+                if (guardable(statement)) guarded.add(statement);
                 String name = urlBuilder(statement, script);
                 if (name != null) names.add(name);
             }
@@ -254,6 +256,15 @@ public final class YoutubeCipher {
             int close = body.getAbsolutePosition() + body.getLength() - 1;
             if (source.charAt(close) != '}') throw new IllegalStateException("the player body ends oddly");
             source.insert(close, injected);
+
+            // With the player's calls blanked, a kept statement can reach for something they would have set
+            // up; one such throw must not end the whole evaluation. Inserted back to front, so offsets hold.
+            for (int i = guarded.size() - 1; i >= 0; i--) {
+                AstNode statement = guarded.get(i);
+                int at = statement.getAbsolutePosition();
+                source.insert(at + statement.getLength(), "}catch(_cdisc_e){}");
+                source.insert(at, "try{");
+            }
 
             Context cx = enter();
             try {
@@ -320,6 +331,12 @@ public final class YoutubeCipher {
                 throw new IllegalStateException("the player is not wrapped in a function");
             }
             return function;
+        }
+
+        private static boolean guardable(AstNode statement) {
+            if (statement instanceof FunctionNode) return false;
+            if (statement instanceof VariableDeclaration declaration) return declaration.isVar();
+            return statement instanceof ExpressionStatement;
         }
 
         private static boolean keeps(AstNode expression) {

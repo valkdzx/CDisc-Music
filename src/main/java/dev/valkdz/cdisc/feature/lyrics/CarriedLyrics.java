@@ -490,7 +490,7 @@ public final class CarriedLyrics {
 
             for (UUID id : group.shownTo) {
                 Player viewer = Bukkit.getPlayer(id);
-                if (viewer != null) viewer.hideEntity(plugin, group.entity);
+                if (viewer != null && plugin.isEnabled()) viewer.hideEntity(plugin, group.entity);
             }
 
             TextDisplay going = group.entity;

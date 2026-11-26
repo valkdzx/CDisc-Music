@@ -124,7 +124,7 @@ public final class QueueStore {
         if (!pdc.has(queueKey, PersistentDataType.BYTE_ARRAY)) return true;
 
         pdc.remove(queueKey);
-        jukebox.update(true, false);
+        dev.valkdz.cdisc.jukebox.JukeboxListener.updateQuietly(jukebox);
         return true;
     }
 
@@ -212,7 +212,7 @@ public final class QueueStore {
         if (Arrays.equals(encoded, pdc.get(queueKey, PersistentDataType.BYTE_ARRAY))) return true;
 
         pdc.set(queueKey, PersistentDataType.BYTE_ARRAY, encoded);
-        jukebox.update(true, false);
+        dev.valkdz.cdisc.jukebox.JukeboxListener.updateQuietly(jukebox);
         return true;
     }
 

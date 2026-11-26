@@ -35,6 +35,7 @@ import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -55,6 +56,9 @@ public class JukeboxListener implements Listener {
     // Jukeboxes whose sound CDisc owns; without this the vanilla disc sound leaks
     // through. Cleared only when playback genuinely ends.
     private final Set<BlockKey> queueControlled = ConcurrentHashMap.newKeySet();
+
+    private static final long QUIET_MS = 1000L;
+    private static final Map<BlockKey, Long> quietUntil = new ConcurrentHashMap<>();
 
     private final Main plugin;
     private final ParrotDance parrotDance;
@@ -91,6 +95,11 @@ public class JukeboxListener implements Listener {
         if (parrotDance.passes(player, event.effectId(), event.x(), event.y(), event.z(), event.data())) return false;
 
         BlockKey key = new BlockKey(player.getWorld().getUID(), event.x(), event.y(), event.z());
+        Long quiet = quietUntil.get(key);
+        if (quiet != null) {
+            if (quiet > System.currentTimeMillis()) return true;
+            quietUntil.remove(key, quiet);
+        }
         boolean isCustom = customDiscBlocks.contains(key) || queueControlled.contains(key);
 
         Tasks.region(plugin, new Location(player.getWorld(), event.x(), event.y(), event.z()),
@@ -417,6 +426,15 @@ public class JukeboxListener implements Listener {
             return;
         }
         state.getPersistentDataContainer().remove(DiscStorage.STORED_DISCS_KEY);
+        updateQuietly(state);
+    }
+
+    // Jukebox.update() puts the same disc back in, which replays its vanilla song; a write that only
+    // changes stored data hides that replay and keeps it from being taken for a newly inserted disc.
+    public static void updateQuietly(BlockState state) {
+        if (state instanceof Jukebox) {
+            quietUntil.put(BlockKey.of(state.getBlock()), System.currentTimeMillis() + QUIET_MS);
+        }
         state.update(true, false);
     }
 
