@@ -165,6 +165,6 @@ public record SpeakerSettings(String tag, Channel channel, int volume, boolean p
         pdc.set(VOLUME_KEY, PersistentDataType.INTEGER, settings.volume);
         pdc.set(PARTICLES_KEY, PersistentDataType.BYTE, (byte) (settings.particles ? 1 : 0));
 
-        state.update(true, false);
+        dev.valkdz.cdisc.jukebox.JukeboxListener.updateQuietly(state);
     }
 }

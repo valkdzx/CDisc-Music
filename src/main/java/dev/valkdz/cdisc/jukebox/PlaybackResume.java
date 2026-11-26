@@ -21,6 +21,9 @@ import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 
 import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -32,8 +35,12 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class PlaybackResume implements Listener {
 
     private static final String FILE_NAME = "playback.yml";
+    private static final long SAVE_PERIOD_TICKS = 600L;
 
     private final Main plugin;
+    private Tasks.Handle saveTask;
+    private final java.util.concurrent.atomic.AtomicLong versions = new java.util.concurrent.atomic.AtomicLong();
+    private long written;
 
     private final Map<String, List<Entry>> pending = new ConcurrentHashMap<>();
 
@@ -89,7 +96,6 @@ public final class PlaybackResume implements Listener {
             }
         }
 
-        file.delete();
         if (count > 0) {
 
             plugin.getLogger().info("Restoring " + count + " jukebox(es) as their "
@@ -172,7 +178,20 @@ public final class PlaybackResume implements Listener {
         apm.startPlaying(block, query, fallback, title, author, fetch, entry.positionMs());
     }
 
+    public void start() {
+        if (!isEnabled()) return;
+        saveTask = Tasks.globalTimer(plugin, () -> save(true), SAVE_PERIOD_TICKS, SAVE_PERIOD_TICKS);
+    }
+
     public void save() {
+        if (saveTask != null) {
+            saveTask.cancel();
+            saveTask = null;
+        }
+        save(false);
+    }
+
+    private void save(boolean async) {
         File file = new File(plugin.getDataFolder(), FILE_NAME);
         if (!isEnabled()) {
             if (file.exists()) file.delete();
@@ -212,13 +231,43 @@ public final class PlaybackResume implements Listener {
             if (shuffle) cfg.set(key + ".shuffle", true);
         }
 
-        if (count == 0) {
+        // Jukeboxes whose chunks haven't loaded since startup would be lost to a crash otherwise.
+        for (List<Entry> entries : List.copyOf(pending.values())) {
+            for (Entry entry : List.copyOf(entries)) {
+                String key = "jukeboxes." + count++;
+                cfg.set(key + ".world", entry.world());
+                cfg.set(key + ".x", entry.x());
+                cfg.set(key + ".y", entry.y());
+                cfg.set(key + ".z", entry.z());
+                cfg.set(key + ".position", entry.positionMs());
+                if (entry.repeat() != RepeatMode.OFF) cfg.set(key + ".repeat", entry.repeat().name());
+                if (entry.shuffle()) cfg.set(key + ".shuffle", true);
+            }
+        }
+
+        String text = count == 0 ? null : cfg.saveToString();
+        long version = versions.incrementAndGet();
+        if (async && plugin.isEnabled()) {
+            Tasks.async(plugin, () -> write(file, text, version));
+        } else {
+            write(file, text, version);
+        }
+    }
+
+    // A timer save still queued at shutdown must not land after the final one.
+    private synchronized void write(File file, String text, long version) {
+        if (version < written) return;
+        written = version;
+        if (text == null) {
             if (file.exists()) file.delete();
             return;
         }
-
         try {
-            cfg.save(file);
+            File folder = file.getParentFile();
+            if (folder != null) folder.mkdirs();
+            File temp = new File(folder, FILE_NAME + ".tmp");
+            Files.write(temp.toPath(), text.getBytes(StandardCharsets.UTF_8));
+            Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
         } catch (Exception e) {
             plugin.getLogger().warning("Couldn't save what was playing: " + e.getMessage());
         }

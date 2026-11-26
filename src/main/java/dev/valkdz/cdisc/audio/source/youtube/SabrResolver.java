@@ -77,6 +77,9 @@ public final class SabrResolver {
     private String mintedVisitorData;
     private long mintedVisitorDataUntil;
     private volatile String verifiedVisitor;
+    private static final long ACCOUNT_FIRST_MS = 10 * 60 * 1000L;
+    private volatile long accountFirstUntil;
+    private volatile String accountProblem;
     private volatile String region;
 
     public SabrResolver(Supplier<InnerTubePlayer.ClientIdentity> identity, String remoteCipherUrl,
@@ -128,11 +131,13 @@ public final class SabrResolver {
         if (videoId == null) return null;
 
         Plan plan = Plan.of(planKey);
-        boolean accountTried = plan == Plan.ACCOUNT && accountUsable();
+        boolean accountTried = (plan == Plan.ACCOUNT || System.currentTimeMillis() < accountFirstUntil)
+                && accountUsable();
         if (accountTried) {
             CompletableFuture<InnerTubePlayer.PlayerResponse> names = isBlank(discTitle) || isBlank(discAuthor)
                     ? CompletableFuture.supplyAsync(() -> visionAnswer(videoId)) : null;
-            AudioTrack viaAccount = resolveAccount(videoId, discTitle, discAuthor, namesWin, false, names);
+            AudioTrack viaAccount = resolveAccount(videoId, discTitle, discAuthor, namesWin,
+                    plan != Plan.ACCOUNT, names);
             if (viaAccount != null) return viaAccount;
         }
         if (plan == Plan.EMBED_ONLY) {
@@ -152,9 +157,14 @@ public final class SabrResolver {
 
         if (direct != null) return direct;
 
-        if (!accountTried && refused != null && refused.needsAccount() && accountUsable()) {
+        // A bot check is aimed at this server's address, and a signed-in request is let through it.
+        if (!accountTried && refused != null && (refused.needsAccount() || refused.botCheck()) && accountUsable()) {
             AudioTrack viaAccount = resolveAccount(videoId, pick(discTitle, refused.title(), null),
                     pick(discAuthor, refused.author(), null), namesWin, true, null);
+            // A bot check refuses every video from this address, so the next ones skip VISIONOS for a while.
+            if (viaAccount != null && refused.botCheck()) {
+                accountFirstUntil = System.currentTimeMillis() + ACCOUNT_FIRST_MS;
+            }
             if (viaAccount != null) return viaAccount;
         }
 
@@ -337,14 +347,21 @@ public final class SabrResolver {
         try {
             EmbeddedPlayer.Answer answer = askAccount(videoId);
             InnerTubePlayer.PlayerResponse response = answer.response();
-            if (!response.isPlayable() || response.live()) return null;
+            if (!response.isPlayable() || response.live()) {
+                return accountFailed(videoId, response.live() ? "it is live"
+                        : "YouTube said " + response.playabilityStatus() + " — " + response.playabilityReason());
+            }
 
             Optional<InnerTubePlayer.AudioFormat> best = bestLinked(answer);
-            if (best.isEmpty()) return null;
+            if (best.isEmpty()) return accountFailed(videoId, "YouTube gave it no audio link");
 
             InnerTubePlayer.AudioFormat format = best.get();
             String url = answer.urlOf(format, ownCipher);
-            if (url == null || (verify && !servesMiddle(url, format.contentLength()))) return null;
+            if (url == null) return accountFailed(videoId, "its audio link couldn't be unscrambled");
+            if (verify && !servesMiddle(url, format.contentLength())) {
+                return accountFailed(videoId, "googlevideo refused its link from this address; "
+                        + "proxy.ip-version in sources.yml can try the other IP version");
+            }
 
             plans.put(videoId, Plan.ACCOUNT);
             InnerTubePlayer.PlayerResponse named = names == null ? null
@@ -359,8 +376,19 @@ public final class SabrResolver {
                     accountSource, url, format.mimeType(), format.contentLength(),
                     () -> freshAccountUrl(videoId, format.itag()));
         } catch (IOException e) {
-            return null;
+            return accountFailed(videoId, e.getMessage());
         }
+    }
+
+    private AudioTrack accountFailed(String videoId, String why) {
+        accountProblem = videoId + ": " + why;
+        return null;
+    }
+
+    public String takeAccountProblem() {
+        String said = accountProblem;
+        accountProblem = null;
+        return said;
     }
 
     private String freshAccountUrl(String videoId, int itag) throws IOException {

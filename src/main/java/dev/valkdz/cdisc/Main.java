@@ -277,6 +277,8 @@ public final class Main extends JavaPlugin {
             getLogger().info("Removed " + strayLyrics + " leftover lyrics hologram(s) from a previous session.");
         }
 
+        playbackResume.start();
+
         Tasks.globalLater(this, () -> {
             if (isEnabled() && playbackResume != null) {
                 playbackResume.resumeLoadedChunks();
@@ -288,31 +290,32 @@ public final class Main extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        ifSet(localDownloader, LocalDownloader::shutdown);
-        ifSet(broadcastManager, BroadcastManager::shutdown);
-        ifSet(playbackResume, PlaybackResume::save);
-        ifSet(speakerGroupManager, SpeakerGroupManager::flush);
-        ifSet(localMusic, LocalMusicLibrary::flushSettings);
-        ifSet(trackProgressDisplay, d -> { d.stop(); d.clearAll(); });
-        ifSet(playerGuiManager, PlayerGuiManager::stop);
-        ifSet(playlistGuiManager, PlaylistGuiManager::stop);
-        ifSet(libraryGuiManager, LibraryGuiManager::stop);
-        ifSet(trackLibrary, TrackLibrary::shutdown);
-        ifSet(speakerParticles, SpeakerParticles::stop);
-        ifSet(portableJukeboxManager, PortableJukeboxManager::stop);
-        ifSet(hornPlayer, HornPlayer::stop);
-        ifSet(hologramPreview, HologramPreview::hideAll);
-        ifSet(hologramPresets, HologramPresets::saveNow);
-        ifSet(screenPreferences, ScreenPreferences::saveNow);
-        ifSet(carriedLyrics, l -> { l.stop(); l.clearAll(); });
-        ifSet(lyricsDisplay, l -> { l.stop(); l.clearAll(); });
-        ifSet(lyricsService, LyricsService::shutdown);
-        ifSet(trackVersions, TrackVersions::shutdown);
-        ifSet(liveChat, LiveChat::shutdown);
-        ifSet(poTokenService, PoTokenService::stop);
-        ifSet(audioPlayerManager, PlaybackManager::shutdown);
-        ifSet(jukeboxListener, JukeboxListener::shutdown);
-        ifSet(updateChecker, UpdateChecker::stop);
+        shutDown(localDownloader, LocalDownloader::shutdown);
+        shutDown(broadcastManager, BroadcastManager::shutdown);
+        shutDown(playbackResume, PlaybackResume::save);
+        shutDown(speakerGroupManager, SpeakerGroupManager::flush);
+        shutDown(localMusic, LocalMusicLibrary::flushSettings);
+        shutDown(trackProgressDisplay, d -> { d.stop(); d.clearAll(); });
+        shutDown(playerGuiManager, PlayerGuiManager::stop);
+        shutDown(playlistGuiManager, PlaylistGuiManager::stop);
+        shutDown(libraryGuiManager, LibraryGuiManager::stop);
+        shutDown(trackLibrary, TrackLibrary::shutdown);
+        shutDown(speakerParticles, SpeakerParticles::stop);
+        shutDown(portableJukeboxManager, PortableJukeboxManager::stop);
+        shutDown(hornPlayer, HornPlayer::stop);
+        shutDown(hologramPreview, HologramPreview::hideAll);
+        shutDown(hologramPresets, HologramPresets::saveNow);
+        shutDown(screenPreferences, ScreenPreferences::saveNow);
+        shutDown(carriedLyrics, l -> { l.stop(); l.clearAll(); });
+        shutDown(lyricsDisplay, l -> { l.stop(); l.clearAll(); });
+        shutDown(lyricsService, LyricsService::shutdown);
+        shutDown(trackVersions, TrackVersions::shutdown);
+        shutDown(liveChat, LiveChat::shutdown);
+        shutDown(poTokenService, PoTokenService::stop);
+        shutDown(audioPlayerManager, PlaybackManager::shutdown);
+        shutDown(jukeboxListener, JukeboxListener::shutdown);
+        shutDown(updateChecker, UpdateChecker::stop);
+        dev.valkdz.cdisc.util.IpFamily.shutdown();
     }
 
     private void listen(Listener... listeners) {
@@ -321,6 +324,17 @@ public final class Main extends JavaPlugin {
 
     private static <T> void ifSet(T component, Consumer<T> action) {
         if (component != null) action.accept(component);
+    }
+
+    // One component failing must not skip the shutdown steps after it, the queue save among them.
+    private <T> void shutDown(T component, Consumer<T> action) {
+        if (component == null) return;
+        try {
+            action.accept(component);
+        } catch (RuntimeException e) {
+            getLogger().log(java.util.logging.Level.WARNING,
+                    "Shutting down " + component.getClass().getSimpleName() + " failed", e);
+        }
     }
 
     public void onSimpleVoiceChatReady(Object voicechatApi) {
@@ -406,6 +420,8 @@ public final class Main extends JavaPlugin {
     private void applyProxy() {
         NetProxy.configure(config.getProxyAddress(),
                 config.getProxyUsername(), config.getProxyPassword(), getLogger());
+        dev.valkdz.cdisc.util.IpFamily.configure(config.getIpVersion(),
+                !config.getProxyAddress().isEmpty(), getLogger());
     }
 
     public void reloadEverything() {

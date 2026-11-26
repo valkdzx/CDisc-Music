@@ -212,6 +212,7 @@ lyrics:
 
 ### Resuming after a restart
 # A playing jukebox starts again from where it got to, once its chunk loads.
+# Saved every 30 seconds too, so a crash costs at most that much of the track.
 # A paused one stays paused, and a live stream resumes at whatever is broadcast now.
 resume-playback: true
 

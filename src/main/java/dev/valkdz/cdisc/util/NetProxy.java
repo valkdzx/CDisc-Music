@@ -28,7 +28,9 @@ public final class NetProxy {
         @Override
         public List<Proxy> select(URI uri) {
             Route r = route;
-            return List.of(r == null ? Proxy.NO_PROXY : r.proxy());
+            if (r != null) return List.of(r.proxy());
+            Proxy family = IpFamily.proxyFor(uri);
+            return List.of(family == null ? Proxy.NO_PROXY : family);
         }
 
         @Override

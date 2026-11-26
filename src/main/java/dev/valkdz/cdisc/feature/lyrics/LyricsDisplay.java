@@ -426,7 +426,7 @@ public final class LyricsDisplay {
 
             for (UUID id : variant.shownTo) {
                 Player viewer = Bukkit.getPlayer(id);
-                if (viewer != null) viewer.hideEntity(plugin, variant.entity);
+                if (viewer != null && plugin.isEnabled()) viewer.hideEntity(plugin, variant.entity);
             }
 
             TextDisplay going = variant.entity;
@@ -442,7 +442,7 @@ public final class LyricsDisplay {
         if (variant.footer != null) {
             for (UUID id : variant.footerShownTo) {
                 Player viewer = Bukkit.getPlayer(id);
-                if (viewer != null) viewer.hideEntity(plugin, variant.footer);
+                if (viewer != null && plugin.isEnabled()) viewer.hideEntity(plugin, variant.footer);
             }
 
             TextDisplay going = variant.footer;
