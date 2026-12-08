@@ -672,6 +672,7 @@ gui:
     chat_prompt: "&e&lاكتب وقتًا في الدردشة &7(مثل 1:36، أو . للإلغاء)"
 jukebox:
   stored_discs: "&7يحوي &f%d&7 أسطوانة"
+  vanilla_disc_refused: "&cلا يمكن وضع أسطوانات عادية ما دامت القائمة تحوي أسطوانات مخصصة."
 portable:
   cannot_pick_up: "لا يمكنك رفع هذا الصندوق الآن."
   item:

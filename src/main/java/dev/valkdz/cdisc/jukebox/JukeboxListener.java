@@ -150,12 +150,50 @@ public class JukeboxListener implements Listener {
 
         Block block = e.getClickedBlock();
         if (block == null || block.getType() != Material.JUKEBOX) return;
+        if (block.getState() instanceof Jukebox jukebox && holdsForeignRecord(jukebox)) return;
 
         PlaybackManager apm = plugin.getAudioPlayerManager();
         if (apm.hasActiveSession(block)) return;
 
         e.setCancelled(true);
         plugin.getQueueGuiManager().open(player, block);
+    }
+
+    // Breaking a queued jukebox drops only the queue, so a vanilla record put in beside it would be lost.
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onVanillaDiscInsert(PlayerInteractEvent e) {
+        if (e.getAction() != Action.RIGHT_CLICK_BLOCK) return;
+        ItemStack hand = e.getItem();
+        if (!ItemUtils.isDisc(hand) || ItemUtils.isCdiscDisc(hand)) return;
+
+        Block block = e.getClickedBlock();
+        if (block == null || block.getType() != Material.JUKEBOX) return;
+        if (!(block.getState() instanceof Jukebox jukebox) || jukebox.hasRecord()) return;
+        if (!holdsQueue(block)) return;
+
+        e.setCancelled(true);
+        Player player = e.getPlayer();
+        player.sendMessage(plugin.getMessageManager().get(player, "jukebox.vanilla_disc_refused"));
+    }
+
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onVanillaDiscMovedIn(InventoryMoveItemEvent e) {
+        if (!ItemUtils.isDisc(e.getItem()) || ItemUtils.isCdiscDisc(e.getItem())) return;
+        if (!(e.getDestination().getHolder() instanceof Jukebox jukebox)) return;
+        if (holdsQueue(jukebox.getBlock())) e.setCancelled(true);
+    }
+
+    private boolean holdsQueue(Block block) {
+        DiscQueue queue = plugin.getAudioPlayerManager().getQueue(block);
+        return queue != null && !queue.isEmpty();
+    }
+
+    private static boolean holdsForeignRecord(Jukebox jukebox) {
+        return jukebox.hasRecord() && !ItemUtils.isCdiscDisc(jukebox.getRecord());
+    }
+
+    private static void dropForeignRecord(Block block, ItemStack record) {
+        block.getWorld().dropItemNaturally(block.getLocation().add(0.5, 1.0, 0.5), record);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -370,12 +408,14 @@ public class JukeboxListener implements Listener {
     private boolean packQueueIntoDroppedJukebox(Block block, Player breaker) {
         PlaybackManager apm = plugin.getAudioPlayerManager();
         DiscQueue queue = apm.getQueue(block);
-        // Before the drain, whose PDC write restarts a CDisc record's vanilla song. Only a CDisc
-        // record has its copy in the queue; a vanilla one must still fall out of the jukebox.
+        // Before the drain, whose PDC write restarts a CDisc record's vanilla song. A packed break
+        // drops nothing else, so a record with no copy in the queue is dropped here by hand.
         if (queue != null && !queue.isEmpty()
-                && block.getState() instanceof Jukebox jukebox
-                && ItemUtils.isCdiscDisc(jukebox.getRecord())) {
+                && block.getState() instanceof Jukebox jukebox && jukebox.hasRecord()) {
+            boolean foreign = holdsForeignRecord(jukebox);
+            ItemStack record = jukebox.getRecord();
             clearPhysicalRecord(block);
+            if (foreign) dropForeignRecord(block, record);
         }
 
         List<ItemStack> discs = apm.drainQueue(block);
@@ -447,6 +487,7 @@ public class JukeboxListener implements Listener {
             if (!(block.getState() instanceof Jukebox jukebox)) return;
 
             queueControlled.add(BlockKey.of(block));
+            if (holdsForeignRecord(jukebox)) dropForeignRecord(block, jukebox.getRecord());
             jukebox.setRecord(disc == null ? null : disc.clone());
             jukebox.update(true, false);
             if (disc != null) {

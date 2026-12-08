@@ -222,7 +222,7 @@ public final class IpFamily {
         return null;
     }
 
-    private static String readHead(InputStream in) throws IOException {
+    static String readHead(InputStream in) throws IOException {
         byte[] head = new byte[HEAD_LIMIT];
         int length = 0;
         while (length < HEAD_LIMIT) {
@@ -237,7 +237,7 @@ public final class IpFamily {
         return null;
     }
 
-    private static void pump(Socket from, Socket to, java.util.concurrent.atomic.AtomicInteger finished) {
+    static void pump(Socket from, Socket to, java.util.concurrent.atomic.AtomicInteger finished) {
         byte[] buffer = new byte[16 * 1024];
         try {
             InputStream in = from.getInputStream();
@@ -259,7 +259,7 @@ public final class IpFamily {
         }
     }
 
-    private static void closeQuietly(Socket socket) {
+    static void closeQuietly(Socket socket) {
         if (socket == null) return;
         try {
             socket.close();
