@@ -947,7 +947,8 @@ public final class LyricsDisplay {
         World world = block.getWorld();
         if (!world.isChunkLoaded(block.getX() >> 4, block.getZ() >> 4)) return null;
 
-        return block.getLocation().add(0.5, 0.5 + height, 0.5);
+        double lift = dev.valkdz.cdisc.jukebox.ChestPlaylist.coveredByChest(block) ? 1.0 : 0.0;
+        return block.getLocation().add(0.5, 0.5 + height + lift, 0.5);
     }
 
     private static boolean moved(Location from, Location to) {

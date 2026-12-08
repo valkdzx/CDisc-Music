@@ -57,8 +57,13 @@ public class JukeboxListener implements Listener {
     // through. Cleared only when playback genuinely ends.
     private final Set<BlockKey> queueControlled = ConcurrentHashMap.newKeySet();
 
+    private record Hearing(UUID player, BlockKey block) {}
+
     private static final long QUIET_MS = 1000L;
-    private static final Map<BlockKey, Long> quietUntil = new ConcurrentHashMap<>();
+    private static final double EVENT_REACH_SQ = 64.0 * 64.0;
+    private static final Map<Hearing, Long> quietStarts = new ConcurrentHashMap<>();
+
+    private final Set<Hearing> released = ConcurrentHashMap.newKeySet();
 
     private final Main plugin;
     private final ParrotDance parrotDance;
@@ -95,17 +100,31 @@ public class JukeboxListener implements Listener {
         if (parrotDance.passes(player, event.effectId(), event.x(), event.y(), event.z(), event.data())) return false;
 
         BlockKey key = new BlockKey(player.getWorld().getUID(), event.x(), event.y(), event.z());
-        Long quiet = quietUntil.get(key);
-        if (quiet != null) {
-            if (quiet > System.currentTimeMillis()) return true;
-            quietUntil.remove(key, quiet);
+        boolean start = event.effectId() == EFFECT_RECORD_START;
+        if (start) {
+            Hearing hearing = new Hearing(player.getUniqueId(), key);
+            if (released.remove(hearing)) return false;
+            Long quiet = quietStarts.remove(hearing);
+            if (quiet != null && quiet > System.currentTimeMillis()) return true;
         }
         boolean isCustom = customDiscBlocks.contains(key) || queueControlled.contains(key);
+        // On 26.4 a chest playlist swaps discs in with no event, even inside our own stopPlaying(), so every
+        // start is held for a tick and only let through once the record is known not to be a CDisc disc.
+        boolean held = start && ChestPlaylist.supported();
 
         Tasks.region(plugin, new Location(player.getWorld(), event.x(), event.y(), event.z()),
-                () -> handleWorldEvent(player, event));
+                () -> handleWorldEvent(player, event, held));
 
-        return isCustom;
+        return isCustom || held;
+    }
+
+    private void release(Player player, WorldEventPacketInterceptor.WorldEventPacket event, Jukebox jukebox) {
+        if (!jukebox.hasRecord() || !jukebox.isPlaying() || !player.isOnline()) return;
+        Hearing hearing = new Hearing(player.getUniqueId(), BlockKey.of(jukebox.getBlock()));
+        released.add(hearing);
+        if (!WorldEventPacketInterceptor.send(player, EFFECT_RECORD_START, event.x(), event.y(), event.z(), event.data())) {
+            released.remove(hearing);
+        }
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
@@ -131,6 +150,7 @@ public class JukeboxListener implements Listener {
         if (block == null || block.getType() != Material.JUKEBOX) return;
         if (!(block.getState() instanceof Jukebox jukebox) || !jukebox.hasRecord()) return;
         if (!ItemUtils.isCdiscDisc(jukebox.getRecord())) return;
+        if (ChestPlaylist.isContainer(e.getItem())) return;
 
         e.setCancelled(true);
 
@@ -193,7 +213,24 @@ public class JukeboxListener implements Listener {
     }
 
     private static void dropForeignRecord(Block block, ItemStack record) {
-        block.getWorld().dropItemNaturally(block.getLocation().add(0.5, 1.0, 0.5), record);
+        block.getWorld().dropItemNaturally(block.getLocation().add(0.5, ChestPlaylist.dropHeight(block), 0.5), record);
+    }
+
+    private static boolean stillHolds(Block block, ItemStack record) {
+        return block.getState() instanceof Jukebox after && record.isSimilar(after.getRecord());
+    }
+
+    // The chest above may already have put its next disc in, whose start went unheard behind ours.
+    private void pickUpChestDisc(Block block) {
+        if (!ChestPlaylist.feeds(block) || !(block.getState() instanceof Jukebox jukebox) || !jukebox.hasRecord()) {
+            return;
+        }
+        if (ItemUtils.isCdiscDisc(jukebox.getRecord())) {
+            startFromRecord(block);
+            return;
+        }
+        jukebox.stopPlaying();
+        jukebox.startPlaying();
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -243,13 +280,15 @@ public class JukeboxListener implements Listener {
         if (!(e.getSource().getHolder() instanceof Jukebox jukebox)) return;
 
         Block block = jukebox.getBlock();
+        ItemStack moved = e.getItem().clone();
 
         Tasks.region(plugin, block, () -> {
             if (block.getType() != Material.JUKEBOX) return;
-            if (block.getState() instanceof Jukebox after && after.hasRecord()) return;
+            if (stillHolds(block, moved)) return;
 
             customDiscBlocks.remove(BlockKey.of(block));
             plugin.getAudioPlayerManager().handlePhysicalEject(block);
+            pickUpChestDisc(block);
         });
     }
 
@@ -263,11 +302,13 @@ public class JukeboxListener implements Listener {
         if (block == null || block.getType() != Material.JUKEBOX) return;
         if (!(block.getState() instanceof Jukebox jukebox) || !jukebox.hasRecord()) return;
         if (!ItemUtils.isCdiscDisc(jukebox.getRecord())) return;
+        ItemStack ejected = jukebox.getRecord();
 
         Tasks.region(plugin, block, () -> {
             if (block.getType() != Material.JUKEBOX) return;
-            if (block.getState() instanceof Jukebox after && after.hasRecord()) return;
+            if (stillHolds(block, ejected)) return;
             plugin.getAudioPlayerManager().handlePhysicalEject(block);
+            pickUpChestDisc(block);
         });
     }
 
@@ -311,7 +352,8 @@ public class JukeboxListener implements Listener {
         apm.startPlaying(block, query, fallbackQuery, discTitle, discAuthor, musicFetch);
     }
 
-    private void handleWorldEvent(org.bukkit.entity.Player player, WorldEventPacketInterceptor.WorldEventPacket event) {
+    private void handleWorldEvent(org.bukkit.entity.Player player, WorldEventPacketInterceptor.WorldEventPacket event,
+                                  boolean held) {
         try {
             Location loc = new Location(player.getWorld(), event.x(), event.y(), event.z());
             Block block = loc.getBlock();
@@ -319,6 +361,10 @@ public class JukeboxListener implements Listener {
             if (!(state instanceof Jukebox jukebox)) return;
 
             if (event.effectId() == EFFECT_RECORD_START) {
+                if (held && !ItemUtils.isCdiscDisc(jukebox.getRecord())
+                        && plugin.getAudioPlayerManager().getSessions(block).isEmpty()) {
+                    release(player, event, jukebox);
+                }
                 startFromRecord(jukebox.getBlock());
             }
 
@@ -351,7 +397,7 @@ public class JukeboxListener implements Listener {
                     customDiscBlocks.remove(key);
                 } else {
 
-                    resumeSpinAnimation(state.getBlock());
+                    holdVanillaSong(state.getBlock());
                 }
             }
         } catch (Exception e) {
@@ -359,7 +405,7 @@ public class JukeboxListener implements Listener {
         }
     }
 
-    private void resumeSpinAnimation(Block block) {
+    public void holdVanillaSong(Block block) {
         if (!BlockNbt.isReady()) return;
         try {
             BlockNbt.merge(block, "{ticks_since_song_started:0L}");
@@ -469,11 +515,20 @@ public class JukeboxListener implements Listener {
         updateQuietly(state);
     }
 
-    // Jukebox.update() puts the same disc back in, which replays its vanilla song; a write that only
-    // changes stored data hides that replay and keeps it from being taken for a newly inserted disc.
+    // Jukebox.update() puts the same disc back in, which replays its vanilla song to everyone in range once;
+    // only that one start is hidden, so a disc a chest puts in right after is still heard.
     public static void updateQuietly(BlockState state) {
-        if (state instanceof Jukebox) {
-            quietUntil.put(BlockKey.of(state.getBlock()), System.currentTimeMillis() + QUIET_MS);
+        if (state instanceof Jukebox jukebox && jukebox.hasRecord()) {
+            Block block = state.getBlock();
+            BlockKey key = BlockKey.of(block);
+            long now = System.currentTimeMillis();
+            quietStarts.values().removeIf(until -> until <= now);
+            Location at = block.getLocation();
+            for (Player player : block.getWorld().getPlayers()) {
+                if (player.getLocation().distanceSquared(at) < EVENT_REACH_SQ) {
+                    quietStarts.put(new Hearing(player.getUniqueId(), key), now + QUIET_MS);
+                }
+            }
         }
         state.update(true, false);
     }
@@ -491,7 +546,7 @@ public class JukeboxListener implements Listener {
             jukebox.setRecord(disc == null ? null : disc.clone());
             jukebox.update(true, false);
             if (disc != null) {
-                resumeSpinAnimation(block);
+                holdVanillaSong(block);
             }
         } catch (Exception e) {
             plugin.getLogger().warning("[CDisc] Failed to swap jukebox disc visual: " + e.getMessage());
@@ -503,7 +558,7 @@ public class JukeboxListener implements Listener {
             if (!(block.getState() instanceof Jukebox jukebox)) return;
             jukebox.setRecord(disc.clone());
             jukebox.update(true, false);
-            resumeSpinAnimation(block);
+            holdVanillaSong(block);
         } catch (Exception e) {
             plugin.getLogger().warning("[CDisc] Failed to rewrite the disc in a jukebox: " + e.getMessage());
         }

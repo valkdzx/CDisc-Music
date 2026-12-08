@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.2.7
+
+- Minecraft 26.4 jukebox playlists: a chest above a jukebox feeds it CDisc discs and vanilla discs alike, in any order. A finished CDisc disc goes back into the chest instead of staying in the queue, and one that won't load is ejected so the chest doesn't replay it without end
+- On 26.4 a disc taken from the chest no longer flashes the vanilla "now playing" message or a blip of its vanilla song before the music starts
+- Lyrics float one block higher over a jukebox with a chest on top
+- Sneak-clicking a jukebox while holding a chest, trapped chest or copper chest places it instead of opening the queue
+- `preload-mb` in config.yml: each playing track is downloaded up to that many megabytes ahead into memory, freed when the track ends, so seeking inside it is instant. 5 by default, 0 turns it off
+
 ## 2.2.6
 
 - Fixed: a vanilla music disc put into a jukebox that holds a CDisc queue was lost when the jukebox was broken; such a jukebox no longer takes vanilla discs, by hand or from a hopper
