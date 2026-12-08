@@ -86,6 +86,7 @@ public class PlaybackManager {
 
     private final QueueStore queueStore;
     private Tasks.Handle queueSaveTask;
+    private Tasks.Handle chestHoldTask;
 
     private final java.util.Set<Block> shuffled = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
@@ -111,6 +112,56 @@ public class PlaybackManager {
     public void startQueuePersistence() {
         queueStore.load();
         queueSaveTask = Tasks.globalTimer(plugin, () -> saveQueues(true), 100L, 40L);
+        if (ChestPlaylist.supported()) {
+            chestHoldTask = Tasks.globalTimer(plugin, this::holdChestPlaylists,
+                    ChestPlaylist.HOLD_PERIOD_TICKS, ChestPlaylist.HOLD_PERIOD_TICKS);
+        }
+    }
+
+    // A chest above swaps the record out once the vanilla song runs out, and that disc is also
+    // the queue's current slot; the vanilla song is kept from ending while CDisc plays.
+    private void holdChestPlaylists() {
+        JukeboxListener listener = plugin.getJukeboxListener();
+        if (listener == null) return;
+        for (Block block : activeBlocks()) {
+            Tasks.region(plugin, block, () -> {
+                if (hasActiveSession(block) && ChestPlaylist.feeds(block)) listener.holdVanillaSong(block);
+            });
+        }
+    }
+
+    private void handOverToChest(Block block, boolean failed) {
+        if (!ChestPlaylist.feeds(block) || !(block.getState() instanceof Jukebox jukebox)) return;
+        ItemStack record = jukebox.getRecord();
+        if (!ItemUtils.isCdiscDisc(record)) return;
+
+        DiscQueue queue = queues.get(block);
+        int slot = queue == null ? -1 : slotHolding(queue, record);
+        if (slot >= 0) {
+            queue.setSlot(slot, null);
+            if (queue.getCurrentIndex() == slot) queue.setCurrentIndex(-1);
+            dropQueueIfEmpty(block, queue);
+            refreshQueueGuis(block);
+        }
+        // Left in, a disc that will not load is replayed by the chest playlist without end.
+        if (failed) jukebox.eject();
+    }
+
+    private static int slotHolding(DiscQueue queue, ItemStack record) {
+        int current = queue.getCurrentIndex();
+        if (current >= 0 && record.isSimilar(queue.getSlot(current))) return current;
+        for (int i = DiscQueue.CAPACITY - 1; i >= 0; i--) {
+            if (record.isSimilar(queue.getSlot(i))) return i;
+        }
+        return -1;
+    }
+
+    private void dropQueueIfEmpty(Block block, DiscQueue queue) {
+        if (!queue.isEmpty()) return;
+        queues.remove(block);
+        queueStore.forget(block);
+        queueStore.clearBlock(block);
+        savedRevisions.remove(block);
     }
 
     public void saveQueues(boolean async) {
@@ -1386,14 +1437,7 @@ public class PlaybackManager {
             int current = queue.getCurrentIndex();
             if (current >= 0) queue.setSlot(current, null);
             queue.setCurrentIndex(-1);
-
-            if (queue.isEmpty()) {
-                queues.remove(block);
-                queueStore.forget(block);
-                queueStore.clearBlock(block);
-                savedRevisions.remove(block);
-            }
-
+            dropQueueIfEmpty(block, queue);
             refreshQueueGuis(block);
         }
 
@@ -1473,6 +1517,7 @@ public class PlaybackManager {
         if (currentEjected) {
             plugin.getJukeboxListener().clearPhysicalRecord(block);
         }
+        handOverToChest(block, failedInRow.getOrDefault(block, 0) > 0);
         if (block.getState() instanceof Jukebox jukebox) {
             jukebox.stopPlaying();
         }
@@ -1574,6 +1619,7 @@ public class PlaybackManager {
 
         Bukkit.getLogger().warning("[CDisc] None of the " + queue.filledCount()
                 + " discs in this jukebox's queue could load; stopping it.");
+        handOverToChest(block, true);
         if (block.getState() instanceof Jukebox jukebox) {
             jukebox.stopPlaying();
         }
@@ -1745,7 +1791,7 @@ public class PlaybackManager {
 
     private void dropDisc(Block block, ItemStack disc) {
         if (disc == null || ItemUtils.isLocked(disc)) return;
-        org.bukkit.Location loc = block.getLocation().add(0.5, 1.1, 0.5);
+        org.bukkit.Location loc = block.getLocation().add(0.5, ChestPlaylist.dropHeight(block) + 0.1, 0.5);
         block.getWorld().dropItemNaturally(loc, disc);
     }
 
@@ -2072,6 +2118,10 @@ public class PlaybackManager {
         if (queueSaveTask != null) {
             queueSaveTask.cancel();
             queueSaveTask = null;
+        }
+        if (chestHoldTask != null) {
+            chestHoldTask.cancel();
+            chestHoldTask = null;
         }
         saveQueues(false);
 

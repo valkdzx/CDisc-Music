@@ -375,6 +375,10 @@ public final class Config {
         return Math.max(1, cfg().getInt("broadcast.handheld-range", 24));
     }
 
+    public long getPreloadBytes() {
+        return Math.max(0, Math.min(64, cfg().getInt("preload-mb", 5))) * 1024L * 1024L;
+    }
+
     public int getCrossfadeSeconds() {
         return Math.max(0, Math.min(15, cfg().getInt("crossfade", 5)));
     }

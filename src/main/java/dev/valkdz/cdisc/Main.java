@@ -126,6 +126,7 @@ public final class Main extends JavaPlugin {
         config = new Config(this);
         NetProxy.prepare();
         applyProxy();
+        dev.valkdz.cdisc.audio.player.PreloadingInput.setLimitBytes(config.getPreloadBytes());
         RegionGuard.registerFlag(this);
 
         // The config must already be saved: Plasmo Voice initialises registered addons
@@ -428,6 +429,7 @@ public final class Main extends JavaPlugin {
     public void reloadEverything() {
         config.reload();
         applyProxy();
+        dev.valkdz.cdisc.audio.player.PreloadingInput.setLimitBytes(config.getPreloadBytes());
         localMusic.reload();
         messageManager.reload();
         permissions.reload();

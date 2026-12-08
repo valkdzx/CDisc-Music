@@ -65,6 +65,8 @@ public final class Playback {
     // For input that cannot seek but was opened at a known point, such as an HLS segment.
     public void decode(MediaInput input, String mimeType, long openedAtMs) throws Exception {
         register(input);
+        MediaInput preloaded = PreloadingInput.wrap(input);
+        if (preloaded != input) input = register(preloaded);
         try (Demuxer demuxer = Media.open(input, mimeType)) {
             decode(demuxer, openedAtMs);
         }

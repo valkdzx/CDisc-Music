@@ -41,6 +41,11 @@ volume: 80
 # Each jukebox can also switch it off from Advanced in the player screen.
 crossfade: 5
 
+### Preload
+# Megabytes of each playing track downloaded ahead into memory, so seeking inside it is instant.
+# Counted per playing track and freed when the track ends. 0 turns it off, 64 is the most.
+preload-mb: 5
+
 ### Song versions
 # The moment a disc goes in, the jukebox looks on SoundCloud and YouTube for an instrumental of its
 # song and for a cut that sings some words differently; the song never waits for that. That cut is
