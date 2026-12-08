@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.2.6
+
+- Fixed: a vanilla music disc put into a jukebox that holds a CDisc queue was lost when the jukebox was broken; such a jukebox no longer takes vanilla discs, by hand or from a hopper
+- Fixed: a vanilla disc playing in a jukebox was lost when that jukebox's queue started or the jukebox was broken; it now drops out, and sneak-clicking such a jukebox with an empty hand ejects the disc instead of opening the queue
+- Fixed: with a proxy that needs a login, HTTPS requests could be refused with HTTP 407 when another plugin made web requests before CDisc started; CDisc now logs in to the proxy itself through a local hop
+- The proxy is checked on startup, on reload and after a failed request, and the console says what is wrong: no answer, a rejected login, a SOCKS or HTTPS port, a blocked host
+- A request that fails through a proxy names the proxy in its error
+
 ## 2.2.5
 
 - `proxy.ip-version` in sources.yml picks whether requests go out over IPv4 or IPv6. `auto` switches to the other version by itself when YouTube keeps refusing the current one

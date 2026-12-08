@@ -672,6 +672,7 @@ gui:
     chat_prompt: "&e&lSchreib eine Zeit in den Chat &7(z. B. 1:36, oder . zum Abbrechen)"
 jukebox:
   stored_discs: "&7Enthält &f%d&7 Platte(n)"
+  vanilla_disc_refused: "&cVanilla-Schallplatten passen nicht hinein, solange die Warteschlange eigene enthält."
 portable:
   cannot_pick_up: "Diese Jukebox lässt sich gerade nicht aufnehmen."
   item:

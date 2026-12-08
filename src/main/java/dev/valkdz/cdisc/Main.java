@@ -316,6 +316,7 @@ public final class Main extends JavaPlugin {
         shutDown(jukeboxListener, JukeboxListener::shutdown);
         shutDown(updateChecker, UpdateChecker::stop);
         dev.valkdz.cdisc.util.IpFamily.shutdown();
+        NetProxy.shutdown();
     }
 
     private void listen(Listener... listeners) {

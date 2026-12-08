@@ -672,6 +672,7 @@ gui:
     chat_prompt: "&e&lType a timecode in chat &7(e.g. 1:36, or . to cancel)"
 jukebox:
   stored_discs: "&7Holds &f%d&7 disc(s)"
+  vanilla_disc_refused: "&cVanilla discs can't go in while the queue holds custom ones."
 portable:
   cannot_pick_up: "You can't pick this jukebox up right now."
   item:

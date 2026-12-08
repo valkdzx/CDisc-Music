@@ -672,6 +672,7 @@ gui:
     chat_prompt: "&e&lEscribe un tiempo en el chat &7(por ejemplo 1:36, o . para cancelar)"
 jukebox:
   stored_discs: "&7Guarda &f%d&7 disco(s)"
+  vanilla_disc_refused: "&cNo se pueden meter discos vanilla mientras la cola tenga discos personalizados."
 portable:
   cannot_pick_up: "Ahora mismo no puedes coger esta gramola."
   item:

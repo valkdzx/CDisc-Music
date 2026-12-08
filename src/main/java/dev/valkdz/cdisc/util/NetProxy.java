@@ -23,12 +23,18 @@ public final class NetProxy {
     }
 
     private static volatile Route route;
+    private static volatile Logger logger;
+    private static volatile Proxy relay;
 
     private static final ProxySelector SELECTOR = new ProxySelector() {
         @Override
         public List<Proxy> select(URI uri) {
             Route r = route;
-            if (r != null) return List.of(r.proxy());
+            if (r != null) {
+                Proxy hop = relay;
+                boolean tunnel = uri != null && "https".equalsIgnoreCase(uri.getScheme());
+                return List.of(hop != null && r.user() != null && tunnel ? hop : r.proxy());
+            }
             Proxy family = IpFamily.proxyFor(uri);
             return List.of(family == null ? Proxy.NO_PROXY : family);
         }
@@ -58,9 +64,20 @@ public final class NetProxy {
 
     public static void configure(String address, String user, String password, Logger log) {
         Route before = route;
+        boolean first = logger == null;
+        logger = log;
         route = parse(address, user, password, log);
 
         Route now = route;
+        if (now != null && now.user() != null) {
+            relay = ProxyRelay.start(NetProxy::login, log);
+        } else {
+            relay = null;
+            ProxyRelay.shutdown();
+        }
+        if (now != null) {
+            ProxyCheck.start(now.host(), now.port(), now.user(), now.password(), log, first ? "startup" : "reload");
+        }
         if (Objects.equals(before, now)) return;
         if (now == null) {
             if (before != null) log.info("Outgoing requests go out directly again, not through a proxy.");
@@ -111,6 +128,23 @@ public final class NetProxy {
         boolean login = user != null && !user.isBlank();
         return new Route(rest.substring(0, colon), port,
                 login ? user : null, login ? (password == null ? "" : password) : null);
+    }
+
+    public static void checkAfterFailure(String what) {
+        Route r = route;
+        Logger log = logger;
+        if (r != null && log != null) ProxyCheck.afterFailure(r.host(), r.port(), r.user(), r.password(), log, what);
+    }
+
+    private static String[] login() {
+        Route r = route;
+        return r == null || r.user() == null ? null
+                : new String[]{r.host(), String.valueOf(r.port()), r.user(), r.password()};
+    }
+
+    public static void shutdown() {
+        relay = null;
+        ProxyRelay.shutdown();
     }
 
     public static String address() {

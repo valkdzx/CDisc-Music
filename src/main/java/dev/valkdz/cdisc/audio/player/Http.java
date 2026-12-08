@@ -48,12 +48,40 @@ public final class Http {
 
     static <T> HttpResponse<T> send(HttpClient client, HttpRequest request, HttpResponse.BodyHandler<T> handler)
             throws IOException {
+        String proxy = NetProxy.address();
+        HttpResponse<T> response;
+        try {
+            response = exchange(client, request, handler);
+        } catch (IOException e) {
+            if (proxy == null || Thread.currentThread().isInterrupted()) throw e;
+            NetProxy.checkAfterFailure(request.uri().getHost());
+            String message = e.getMessage();
+            throw new IOException((message == null || message.isBlank() ? e.getClass().getName() : message)
+                    + " (through the proxy at " + proxy + ")", e);
+        }
+        // The JDK returns a proxy's refusal of an HTTPS tunnel with a null body and never calls the handler.
+        if (response.body() == null) {
+            if (proxy != null) NetProxy.checkAfterFailure(request.uri().getHost());
+            throw tunnelRefused(request.uri(), response.statusCode());
+        }
+        return response;
+    }
+
+    private static <T> HttpResponse<T> exchange(HttpClient client, HttpRequest request,
+                                                HttpResponse.BodyHandler<T> handler) throws IOException {
         try {
             return client.send(request, handler);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException("Interrupted while waiting for " + request.uri().getHost(), e);
         }
+    }
+
+    private static IOException tunnelRefused(URI uri, int status) {
+        String proxy = NetProxy.address();
+        String hint = status == 407 && proxy != null ? " Check the proxy login in tokens.yml." : "";
+        return new IOException((proxy == null ? "The local IP-version relay" : "The proxy at " + proxy)
+                + " refused to open a tunnel to " + uri.getHost() + ": HTTP " + status + "." + hint);
     }
 
     public static HttpResponse<byte[]> get(String url, String... headers) throws IOException {
@@ -81,7 +109,7 @@ public final class Http {
     }
 
     public static String redirectOf(String url, String... headers) throws IOException {
-        HttpResponse<Void> response = send(NO_REDIRECTS, request(url, headers).GET().build(),
+        HttpResponse<Void> response = exchange(NO_REDIRECTS, request(url, headers).GET().build(),
                 HttpResponse.BodyHandlers.discarding());
         int status = response.statusCode();
         if (status >= 300 && status < 400) {

@@ -672,6 +672,7 @@ gui:
     chat_prompt: "&e&lכתוב זמן בצ'אט &7(למשל 1:36, או . כדי לבטל)"
 jukebox:
   stored_discs: "&7מכילה &f%d&7 תקליטים"
+  vanilla_disc_refused: "&cאי אפשר להכניס תקליטים רגילים כל עוד יש בתור תקליטים מותאמים."
 portable:
   cannot_pick_up: "אי אפשר להרים את תיבת הנגינה הזאת כרגע."
   item:
