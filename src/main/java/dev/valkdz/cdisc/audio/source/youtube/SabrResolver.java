@@ -78,6 +78,8 @@ public final class SabrResolver {
     private long mintedVisitorDataUntil;
     private volatile String verifiedVisitor;
     private static final long ACCOUNT_FIRST_MS = 10 * 60 * 1000L;
+    private static final long AD_WAIT_CAP_MS = 30_000L;
+    private static final long AD_WAIT_MARGIN_MS = 1_000L;
     private volatile long accountFirstUntil;
     private volatile String accountProblem;
     private volatile String region;
@@ -324,10 +326,80 @@ public final class SabrResolver {
         return account != null && account.usable();
     }
 
-    private EmbeddedPlayer.Answer askAccount(String videoId) throws IOException {
+    private record AccountAnswer(EmbeddedPlayer.Answer answer, long usableAt, EmbeddedPlayer.Answer preview) {
+    }
+
+    // Asked twice at once, the second time as a preview: its links serve the same file's
+    // first megabyte straight away, which plays while the full link waits out the ad.
+    private AccountAnswer askAccount(String videoId, int variant, boolean withPreview) throws IOException {
         String playerId = ownCipher.currentPlayerId();
-        InnerTubePlayer.ClientIdentity who = account.identity(ownCipher.signatureTimestamp(playerId));
-        return EmbeddedPlayer.answerOf(new InnerTubePlayer(http, who).fetchJson(videoId), playerId);
+        InnerTubePlayer player = new InnerTubePlayer(http, account.identity(accountStamp(playerId), variant));
+        CompletableFuture<dev.valkdz.cdisc.util.Json> previewed = withPreview
+                ? CompletableFuture.supplyAsync(() -> {
+                    try {
+                        return player.fetchJson(videoId, true);
+                    } catch (IOException e) {
+                        return null;
+                    }
+                })
+                : CompletableFuture.completedFuture(null);
+        dev.valkdz.cdisc.util.Json root = player.fetchJson(videoId, false);
+        long usableAt = System.currentTimeMillis() + adWaitMs(root);
+        dev.valkdz.cdisc.util.Json preview = previewed.join();
+        return new AccountAnswer(EmbeddedPlayer.answerOf(root, playerId), usableAt,
+                preview == null ? null : EmbeddedPlayer.answerOf(preview, playerId));
+    }
+
+    private static void sitUntil(long usableAt) throws IOException {
+        long left = usableAt - System.currentTimeMillis();
+        if (left <= 0) return;
+        try {
+            Thread.sleep(left);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted while waiting out a pre-roll", e);
+        }
+    }
+
+    private String previewUrl(EmbeddedPlayer.Answer preview, InnerTubePlayer.AudioFormat format) {
+        if (preview == null) return null;
+        for (InnerTubePlayer.AudioFormat twin : preview.response().audioFormats()) {
+            if (twin.itag() != format.itag() || twin.contentLength() != format.contentLength()
+                    || twin.lastModified() != format.lastModified()) continue;
+            try {
+                return accountUrl(preview, twin);
+            } catch (IOException e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    // Since about 2026-12-01 the CDN answers 403 to a link handed out with a pre-roll
+    // until the ad could have been watched or skipped.
+    private static long adWaitMs(dev.valkdz.cdisc.util.Json root) {
+        long waitMs = 0;
+        for (dev.valkdz.cdisc.util.Json placement : root.path("adPlacements")) {
+            dev.valkdz.cdisc.util.Json renderer = placement.path("adPlacementRenderer");
+            String kind = renderer.path("config").path("adPlacementConfig").path("kind").asText(null);
+            dev.valkdz.cdisc.util.Json ad = renderer.path("renderer").path("instreamVideoAdRenderer");
+            if (!"AD_PLACEMENT_KIND_START".equals(kind) || ad.isMissingNode()) continue;
+            long skip = ad.path("skipOffsetMilliseconds").asLong(-1);
+            waitMs += skip >= 0 ? skip : adLengthSeconds(ad.path("playerVars").asText("")) * 1000L;
+        }
+        return waitMs <= 0 ? 0 : Math.min(waitMs, AD_WAIT_CAP_MS) + AD_WAIT_MARGIN_MS;
+    }
+
+    private static long adLengthSeconds(String playerVars) {
+        for (String pair : playerVars.split("&")) {
+            if (!pair.startsWith("length_seconds=")) continue;
+            try {
+                return Long.parseLong(pair.substring("length_seconds=".length()));
+            } catch (NumberFormatException e) {
+                return 0;
+            }
+        }
+        return 0;
     }
 
     // The TV answer carries no title or author, so a load without the disc's names asks VISIONOS
@@ -344,40 +416,81 @@ public final class SabrResolver {
     // refuses (it happens to ordinary ones) is checked once, when the plan is not yet known.
     private AudioTrack resolveAccount(String videoId, String discTitle, String discAuthor, boolean namesWin,
                                       boolean verify, CompletableFuture<InnerTubePlayer.PlayerResponse> names) {
+        StringBuilder why = new StringBuilder();
+        for (int variant = 0; variant < YoutubeAccount.VARIANTS; variant++) {
+            AccountTry tried = tryAccount(videoId, variant, verify);
+            if (tried.format() != null) {
+                return accountTrack(videoId, discTitle, discAuthor, namesWin, names, tried, variant);
+            }
+            if (why.length() > 0) why.append("; ");
+            why.append(YoutubeAccount.variantName(variant)).append(": ").append(tried.why());
+            if (tried.refused()) break;
+        }
+        return accountFailed(videoId, why.toString());
+    }
+
+    private record AccountTry(EmbeddedPlayer.Answer answer, InnerTubePlayer.AudioFormat format, String url,
+                              String previewUrl, long usableAt, boolean refused, String why) {
+        static AccountTry refused(String why) {
+            return new AccountTry(null, null, null, null, 0, true, why);
+        }
+
+        static AccountTry next(String why) {
+            return new AccountTry(null, null, null, null, 0, false, why);
+        }
+    }
+
+    // A refusal moves on to the next variant too: one TV can be told "The page needs to be
+    // reloaded" for a video another plays, which reads exactly like the video being refused.
+    private AccountTry tryAccount(String videoId, int variant, boolean verify) {
         try {
-            EmbeddedPlayer.Answer answer = askAccount(videoId);
+            AccountAnswer asked = askAccount(videoId, variant, true);
+            EmbeddedPlayer.Answer answer = asked.answer();
             InnerTubePlayer.PlayerResponse response = answer.response();
-            if (!response.isPlayable() || response.live()) {
-                return accountFailed(videoId, response.live() ? "it is live"
-                        : "YouTube said " + response.playabilityStatus() + " — " + response.playabilityReason());
+            if (response.live()) return AccountTry.refused("it is live");
+            if (!response.isPlayable()) {
+                return AccountTry.next("YouTube said " + response.playabilityStatus() + " — "
+                        + response.playabilityReason() + " (as " + account.versionClaimed() + ", sts "
+                        + accountStamp(answer.playerId()) + ")");
             }
 
             Optional<InnerTubePlayer.AudioFormat> best = bestLinked(answer);
-            if (best.isEmpty()) return accountFailed(videoId, "YouTube gave it no audio link");
+            if (best.isEmpty()) return AccountTry.next("YouTube gave it no audio link");
 
             InnerTubePlayer.AudioFormat format = best.get();
-            String url = answer.urlOf(format, ownCipher);
-            if (url == null) return accountFailed(videoId, "its audio link couldn't be unscrambled");
-            if (verify && !servesMiddle(url, format.contentLength())) {
-                return accountFailed(videoId, "googlevideo refused its link from this address; "
-                        + "proxy.ip-version in sources.yml can try the other IP version");
+            String url = accountUrl(answer, format);
+            if (url == null) return AccountTry.next("its audio link couldn't be unscrambled");
+            String preview = asked.usableAt() > System.currentTimeMillis() ? previewUrl(asked.preview(), format) : null;
+            if (preview == null) {
+                sitUntil(asked.usableAt());
+                if (verify && !servesMiddle(url, format.contentLength())) {
+                    return AccountTry.next("googlevideo refused its link from this address; "
+                            + "proxy.ip-version in sources.yml can try the other IP version");
+                }
             }
-
-            plans.put(videoId, Plan.ACCOUNT);
-            InnerTubePlayer.PlayerResponse named = names == null ? null
-                    : names.completeOnTimeout(null, 3, java.util.concurrent.TimeUnit.SECONDS).join();
-            if (named != null) {
-                discTitle = pick(discTitle, named.title(), null);
-                discAuthor = pick(discAuthor, named.author(), null);
-            }
-            long durationMs = response.durationMs() > 0 ? response.durationMs() : format.durationMs();
-            return new DirectAudioTrack(
-                    trackInfo(videoId, response, discTitle, discAuthor, durationMs, namesWin),
-                    accountSource, url, format.mimeType(), format.contentLength(),
-                    () -> freshAccountUrl(videoId, format.itag()));
+            return new AccountTry(answer, format, url, preview, asked.usableAt(), false, null);
         } catch (IOException e) {
-            return accountFailed(videoId, e.getMessage());
+            return AccountTry.next(String.valueOf(e.getMessage()));
         }
+    }
+
+    private AudioTrack accountTrack(String videoId, String discTitle, String discAuthor, boolean namesWin,
+                                    CompletableFuture<InnerTubePlayer.PlayerResponse> names,
+                                    AccountTry tried, int variant) {
+        InnerTubePlayer.PlayerResponse response = tried.answer().response();
+        InnerTubePlayer.AudioFormat format = tried.format();
+        plans.put(videoId, Plan.ACCOUNT);
+        InnerTubePlayer.PlayerResponse named = names == null ? null
+                : names.completeOnTimeout(null, 3, java.util.concurrent.TimeUnit.SECONDS).join();
+        if (named != null) {
+            discTitle = pick(discTitle, named.title(), null);
+            discAuthor = pick(discAuthor, named.author(), null);
+        }
+        long durationMs = response.durationMs() > 0 ? response.durationMs() : format.durationMs();
+        return new DirectAudioTrack(
+                trackInfo(videoId, response, discTitle, discAuthor, durationMs, namesWin),
+                accountSource, tried.url(), format.mimeType(), format.contentLength(),
+                () -> freshAccountUrl(videoId, format.itag(), variant), tried.previewUrl(), tried.usableAt());
     }
 
     private AudioTrack accountFailed(String videoId, String why) {
@@ -391,15 +504,28 @@ public final class SabrResolver {
         return said;
     }
 
-    private String freshAccountUrl(String videoId, int itag) throws IOException {
-        EmbeddedPlayer.Answer answer = askAccount(videoId);
+    private String freshAccountUrl(String videoId, int itag, int variant) throws IOException {
+        AccountAnswer asked = askAccount(videoId, variant, false);
+        sitUntil(asked.usableAt());
+        EmbeddedPlayer.Answer answer = asked.answer();
 
         for (InnerTubePlayer.AudioFormat format : answer.response().audioFormats()) {
             if (format.itag() != itag) continue;
-            String url = answer.urlOf(format, ownCipher);
+            String url = accountUrl(answer, format);
             if (url != null) return url;
         }
         throw new IOException("the YouTube account no longer gets format " + itag + " of " + videoId);
+    }
+
+    // Only the remote cipher can undo the tcl build's links, so without one the TV keeps
+    // to player_ias, whose stamp it is refused for now and then.
+    private int accountStamp(String playerId) throws IOException {
+        return remoteCipher == null ? ownCipher.signatureTimestamp(playerId) : ownCipher.tvSignatureTimestamp(playerId);
+    }
+
+    private String accountUrl(EmbeddedPlayer.Answer answer, InnerTubePlayer.AudioFormat format) throws IOException {
+        if (remoteCipher == null) return answer.urlOf(format, ownCipher);
+        return answer.urlOf(format, remoteCipher, YoutubeCipher.tvPlayerUrl(answer.playerId()));
     }
 
     private boolean servesMiddle(String url, long contentLength) {

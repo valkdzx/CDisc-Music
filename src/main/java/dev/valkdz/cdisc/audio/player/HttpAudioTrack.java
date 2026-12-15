@@ -48,9 +48,12 @@ public class HttpAudioTrack extends AudioTrack {
 
     @Override
     public void process(Playback playback) throws Exception {
+        playback.decode(stream(), mimeType);
+    }
+
+    protected HttpStream stream() {
         long chunk = url.contains(".googlevideo.com/") && contentLength > 0 ? GOOGLEVIDEO_CHUNK : 0;
-        HttpStream stream = new HttpStream(url, contentLength, chunk, refresh, headers).guard(guard);
-        playback.decode(stream, mimeType);
+        return new HttpStream(url, contentLength, chunk, refresh, headers).guard(guard);
     }
 
     public String url() {
