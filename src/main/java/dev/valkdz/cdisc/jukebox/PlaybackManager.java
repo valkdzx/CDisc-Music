@@ -69,6 +69,9 @@ public class PlaybackManager {
     // Track-end callbacks read both of these on a track thread while the main thread writes them.
     private final Map<Block, List<AudioSession>> sessions = new ConcurrentHashMap<>();
     private final Map<Block, Integer> generation = new ConcurrentHashMap<>();
+    // Never reused, even per block: a stop drops the entry, and a load still running for the
+    // stopped session must not find the next one holding its number.
+    private final AtomicInteger generations = new AtomicInteger();
     private final Map<Block, Integer> failedInRow = new ConcurrentHashMap<>();
 
     private final Map<Block, SoundAnchor> anchors = new ConcurrentHashMap<>();
@@ -953,7 +956,7 @@ public class PlaybackManager {
         }
         anchors.put(block, anchor);
 
-        int gen = generation.getOrDefault(block, 0) + 1;
+        int gen = generations.incrementAndGet();
 
         AudioSession session = new AudioSession(player, voiceSession, discTitle, discAuthor);
         sessions.put(block, Collections.singletonList(session));
@@ -973,6 +976,7 @@ public class PlaybackManager {
 
         AudioLoadResultHandler handler = new AudioLoadResultHandler() {
             @Override public void trackLoaded(AudioTrack track) {
+                if (generation.getOrDefault(ref.get(), 0) != gen) return;
                 if (TrackLoader.isPreviewOnly(track)) {
                     previewOnly(track);
                     fallBack(ref, gen, fallbackQuery, discTitle, discAuthor);
@@ -1260,6 +1264,7 @@ public class PlaybackManager {
     // entities, which the server refuses off the main thread.
     private void fallBack(BlockRef ref, int gen, String fallbackQuery, String discTitle, String discAuthor) {
         Tasks.region(plugin, ref.get(), () -> {
+            if (generation.getOrDefault(ref.get(), 0) != gen) return;
             stopPlaying(ref.get(), gen);
             if (fallbackQuery != null) {
                 startPlaying(ref.get(), fallbackQuery, null, discTitle, discAuthor, null);
