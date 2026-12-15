@@ -43,7 +43,7 @@ public final class BackendMusicSourceManager implements AudioSourceManager {
         }
     }
 
-    record Stream(String url, String protocol, String mimeType) {
+    record Stream(String url, String protocol, String mimeType, String proxyUrl) {
 
         boolean hls() {
             return "hls".equals(protocol);
@@ -54,6 +54,7 @@ public final class BackendMusicSourceManager implements AudioSourceManager {
     private final String endpoint;
     private final boolean fallback;
     private final Logger logger;
+    private volatile boolean directBlocked;
 
     public BackendMusicSourceManager(Service service, String endpoint, boolean fallback, Logger logger) {
         this.service = service;
@@ -150,7 +151,20 @@ public final class BackendMusicSourceManager implements AudioSourceManager {
         Json stream = json.get("stream");
         String url = stream.get("url").text();
         if (url == null || url.isBlank()) return null;
-        return new Stream(url, stream.get("protocol").text(), stream.get("mime_type").text());
+        String proxy = json.get("proxy_audio_url").text();
+        return new Stream(url, stream.get("protocol").text(), stream.get("mime_type").text(),
+                proxy == null || proxy.isBlank() ? null : proxy);
+    }
+
+    boolean directBlocked() {
+        return directBlocked;
+    }
+
+    void blockDirect(IOException e) {
+        if (directBlocked) return;
+        directBlocked = true;
+        logger.warning("This server could not reach " + service.label + "'s own servers (" + e.getMessage()
+                + "); its audio now comes through the backend.");
     }
 
     private Json ask(String path, boolean mayFallBack) {

@@ -4,6 +4,7 @@ import dev.valkdz.cdisc.audio.player.AudioSourceManager;
 import dev.valkdz.cdisc.audio.player.AudioTrack;
 import dev.valkdz.cdisc.audio.player.AudioTrackInfo;
 import dev.valkdz.cdisc.audio.player.HttpAudioTrack;
+import dev.valkdz.cdisc.audio.player.HttpStream;
 import dev.valkdz.cdisc.audio.player.Playback;
 import dev.valkdz.cdisc.audio.source.hls.HlsVodAudioTrack;
 
@@ -37,9 +38,30 @@ public final class BackendMusicTrack extends AudioTrack {
 
         if (fresh.hls()) {
             new HlsVodAudioTrack(trackInfo, sourceManager, fresh.url(), fresh.mimeType()).process(playback);
-        } else {
-            new HttpAudioTrack(trackInfo, sourceManager, fresh.url(), fresh.mimeType()).process(playback);
+            return;
         }
+        String proxy = fresh.proxyUrl();
+        if (proxy == null) {
+            new HttpAudioTrack(trackInfo, sourceManager, fresh.url(), fresh.mimeType()).process(playback);
+            return;
+        }
+        if (sourceManager.directBlocked()) {
+            playback.decode(new HttpStream(proxy, -1), fresh.mimeType());
+            return;
+        }
+
+        // Some hosts are reset by the service's CDN, so the link is opened before decoding to fall back early.
+        HttpStream direct = playback.register(new HttpStream(fresh.url(), -1));
+        try {
+            direct.contentType();
+        } catch (IOException e) {
+            if (playback.stopped()) throw e;
+            direct.close();
+            sourceManager.blockDirect(e);
+            playback.decode(new HttpStream(proxy, -1), fresh.mimeType());
+            return;
+        }
+        playback.decode(direct, fresh.mimeType());
     }
 
     // Both services sign their stream links with an expiry, so a queued or repeated track asks again.
