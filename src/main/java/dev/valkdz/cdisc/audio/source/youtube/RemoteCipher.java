@@ -20,6 +20,19 @@ final class RemoteCipher {
     String resolve(String streamUrl, String playerUrl, String n) throws IOException {
         Json body = Json.object().put("stream_url", streamUrl).put("player_url", playerUrl);
         if (n != null) body.put("n_param", n);
+        return send(body);
+    }
+
+    String resolveSigned(String streamUrl, String playerUrl, String signature, String signatureKey, String n)
+            throws IOException {
+        Json body = Json.object().put("stream_url", streamUrl).put("player_url", playerUrl)
+                .put("encrypted_signature", signature == null ? "" : signature)
+                .put("signature_key", signatureKey == null || signatureKey.isBlank() ? "sig" : signatureKey)
+                .put("n_param", n == null ? "" : n);
+        return send(body);
+    }
+
+    private String send(Json body) throws IOException {
 
         HttpResponse<String> response = password.isBlank()
                 ? Http.post(endpoint, body.toString(), "Content-Type", "application/json",

@@ -49,6 +49,7 @@ public final class YoutubeCipher {
     // The iframe API writes the path JSON-escaped (\/s\/player\/...), the embed page does not.
     private static final Pattern PLAYER_ID = Pattern.compile("\\\\?/s\\\\?/player\\\\?/([0-9a-f]{8})\\\\?/");
     private static final Pattern TIMESTAMP = Pattern.compile("(?:signatureTimestamp|sts)\\s*:\\s*(\\d{5})");
+    private static final Pattern TV_TIMESTAMP = Pattern.compile("(?:signatureTimestamp|sts)\\s*:\\s*(\\d{5,9})");
     private static final long PLAYER_ID_TTL_MS = 60 * 60 * 1000L;
     private static final int KEPT_PLAYERS = 2;
 
@@ -67,6 +68,13 @@ public final class YoutubeCipher {
     private final Map<String, Solver> solvers = new LinkedHashMap<>(4, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, Solver> eldest) {
+            return size() > KEPT_PLAYERS;
+        }
+    };
+
+    private final Map<String, Integer> tvTimestamps = new LinkedHashMap<>(4, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, Integer> eldest) {
             return size() > KEPT_PLAYERS;
         }
     };
@@ -129,6 +137,30 @@ public final class YoutubeCipher {
 
     public int signatureTimestamp(String playerId) throws IOException {
         return solver(playerId).timestamp;
+    }
+
+    static String tvPlayerUrl(String playerId) {
+        return "https://www.youtube.com/s/player/" + playerId + "/player_ias_tcl.vflset/en_US/base.js";
+    }
+
+    // A signed-in TV is told "The page needs to be reloaded" for the five-digit stamp player_ias
+    // carries. The tcl build's longer one is taken, and its links are only undone by its own script.
+    public int tvSignatureTimestamp(String playerId) throws IOException {
+        synchronized (tvTimestamps) {
+            Integer known = tvTimestamps.get(playerId);
+            if (known != null) return known;
+        }
+        int stamp = 0;
+        try {
+            Matcher sts = TV_TIMESTAMP.matcher(get(tvPlayerUrl(playerId)));
+            if (sts.find()) stamp = Integer.parseInt(sts.group(1));
+        } catch (IOException | NumberFormatException ignored) {
+        }
+        if (stamp == 0) return signatureTimestamp(playerId);
+        synchronized (tvTimestamps) {
+            tvTimestamps.put(playerId, stamp);
+        }
+        return stamp;
     }
 
     public String resolve(String playerId, String url, String signature, String signatureKey)

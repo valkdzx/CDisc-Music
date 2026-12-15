@@ -25,8 +25,18 @@ public final class YoutubeAccount {
 
     private static final String COBALT_UA = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/25.lts.30.1034943-gold "
             + "(unlike Gecko), Unknown_TV_Unknown_0/Unknown (Unknown, Unknown)";
-    // The stock Cobalt TV is refused with "The page needs to be reloaded"; a Samsung TV is not,
-    // and only the 5.x line still gets direct (signature-scrambled) links instead of SABR.
+    // Only the 5.x line still gets scrambled links rather than SABR. A Samsung deviceMake/Model gets
+    // DRM formats only (since 2026-12-09). Cobalt is asked first: Tizen is refused more often.
+    static final int VARIANTS = 2;
+
+    synchronized String versionClaimed() {
+        return "5." + (versionDate == null ? FALLBACK_DATE : versionDate);
+    }
+
+    static String variantName(int variant) {
+        return variant == 0 ? "cobalt" : "tizen";
+    }
+    private static final String COBALT_VARIANT_UA = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version";
     private static final String TIZEN_UA = "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 "
             + "(KHTML, like Gecko) Version/2.4.0 TV Safari/538.1";
 
@@ -92,14 +102,18 @@ public final class YoutubeAccount {
         if (due) renewLater();
     }
 
-    InnerTubePlayer.ClientIdentity identity(int signatureTimestamp) throws IOException {
+    InnerTubePlayer.ClientIdentity identity(int signatureTimestamp, int variant) throws IOException {
         String token = token();
         String date;
         synchronized (this) {
             date = versionDate == null ? FALLBACK_DATE : versionDate;
         }
+        if (variant == 0) {
+            return new InnerTubePlayer.ClientIdentity("TVHTML5", 7, "5." + date, null, null, COBALT_VARIANT_UA,
+                    null, null, null, null, token, signatureTimestamp);
+        }
         return new InnerTubePlayer.ClientIdentity("TVHTML5", 7, "5." + date, "Tizen", "2.4.0", TIZEN_UA,
-                "Samsung", "UKS9800", null, null, token, signatureTimestamp);
+                null, null, null, null, token, signatureTimestamp);
     }
 
     private String token() throws IOException {

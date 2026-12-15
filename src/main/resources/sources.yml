@@ -141,7 +141,7 @@ youtube:
   sabr: true
 
   # Videos YouTube shows only to signed-in viewers (age-restricted ones) play through the
-  # account linked with /cdisc admin oauth-setup, asked as a Samsung TV for a direct stream.
+  # account linked with /cdisc admin oauth-setup, asked as a TV app for a direct stream.
   # So does a video refused with YouTube's "confirm you're not a bot" check.
   # A disc learns this when it is written, so it skips the VISIONOS try on every play after.
   # Use a spare Google account: YouTube may restrict one used this way. The sign-in is kept in
@@ -157,8 +157,9 @@ youtube:
   # change it together with web-client-version.
   signature-timestamp: 20684
 
-  # CDisc solves YouTube signatures itself; this server is asked only when that fails.
-  # Its password, if it needs one, goes in tokens.yml. Blank the URL to never ask it.
+  # CDisc solves YouTube signatures itself; this server is asked when that fails, and for
+  # every link of the linked account, which only it can undo. Its password, if it needs
+  # one, goes in tokens.yml. Blank the URL to never ask it.
   remote-cipher:
     url: 'https://cipher.kikkia.dev/'
 

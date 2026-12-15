@@ -112,10 +112,10 @@ public final class InnerTubePlayer {
     }
 
     public PlayerResponse fetch(String videoId) throws IOException {
-        return parse(fetchJson(videoId));
+        return parse(fetchJson(videoId, false));
     }
 
-    Json fetchJson(String videoId) throws IOException {
+    Json fetchJson(String videoId, boolean preview) throws IOException {
         HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(PLAYER_URL + "?prettyPrint=false"))
                 .timeout(TIMEOUT)
                 .header("content-type", "application/json")
@@ -124,7 +124,7 @@ public final class InnerTubePlayer {
                 .header("referer", "https://www.youtube.com/")
                 .header("x-youtube-client-name", String.valueOf(identity.nameId()))
                 .header("x-youtube-client-version", identity.version())
-                .POST(HttpRequest.BodyPublishers.ofString(body(videoId), StandardCharsets.UTF_8));
+                .POST(HttpRequest.BodyPublishers.ofString(body(videoId, preview), StandardCharsets.UTF_8));
 
         if (notBlank(identity.visitorData())) {
             builder.header("x-goog-visitor-id", identity.visitorData());
@@ -147,16 +147,16 @@ public final class InnerTubePlayer {
         return Json.parse(response.body());
     }
 
-    private String body(String videoId) {
+    private String body(String videoId, boolean preview) {
         Json client = Json.object()
                 .put("clientName", identity.name())
                 .put("clientVersion", identity.version())
-                .put("osName", identity.osName())
-                .put("osVersion", identity.osVersion())
                 .put("hl", "en")
-                .put("gl", "US")
-                .put("userAgent", identity.userAgent());
+                .put("gl", "US");
 
+        if (notBlank(identity.osName())) client.put("osName", identity.osName());
+        if (notBlank(identity.osVersion())) client.put("osVersion", identity.osVersion());
+        if (notBlank(identity.osName())) client.put("userAgent", identity.userAgent());
         if (notBlank(identity.deviceMake())) client.put("deviceMake", identity.deviceMake());
         if (notBlank(identity.deviceModel())) client.put("deviceModel", identity.deviceModel());
 
@@ -171,13 +171,15 @@ public final class InnerTubePlayer {
         request.put("contentCheckOk", true);
         request.put("racyCheckOk", true);
 
+        Json context = Json.object();
         if (identity.signatureTimestamp() > 0) {
-            Json playback = Json.object()
-                    .put("html5Preference", "HTML5_PREF_WANTS")
-                    .put("signatureTimestamp", identity.signatureTimestamp());
-            request.set("playbackContext",
-                    Json.object().set("contentPlaybackContext", playback));
+            Json playback = Json.object();
+            if (!"TVHTML5".equals(identity.name())) playback.put("html5Preference", "HTML5_PREF_WANTS");
+            playback.put("signatureTimestamp", identity.signatureTimestamp());
+            context.set("contentPlaybackContext", playback);
         }
+        if (preview) context.set("adPlaybackContext", Json.object().put("pyv", true));
+        if (identity.signatureTimestamp() > 0 || preview) request.set("playbackContext", context);
 
         if (notBlank(identity.poToken())) {
             request.set("serviceIntegrityDimensions",

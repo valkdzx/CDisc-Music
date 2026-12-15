@@ -39,6 +39,20 @@ final class EmbeddedPlayer {
             if (url == null) return null;
             return cipher.resolve(playerId, url, parts.get("s"), parts.get("sp"));
         }
+
+        String urlOf(InnerTubePlayer.AudioFormat format, RemoteCipher remote, String playerUrl) throws IOException {
+            if (format.hasDirectUrl()) {
+                return remote.resolve(format.directUrl(), playerUrl, query(format.directUrl()).get("n"));
+            }
+
+            String scrambled = ciphers.get(format.itag());
+            if (scrambled == null) return null;
+
+            Map<String, String> parts = query(scrambled);
+            String url = parts.get("url");
+            if (url == null) return null;
+            return remote.resolveSigned(url, playerUrl, parts.get("s"), parts.get("sp"), query(url).get("n"));
+        }
     }
 
     private final HttpClient http;
@@ -96,6 +110,8 @@ final class EmbeddedPlayer {
         Map<Integer, String> ciphers = new HashMap<>();
         for (Json format : root.path("streamingData").path("adaptiveFormats")) {
             String scrambled = format.path("signatureCipher").asText(null);
+            // DRM formats' links are answered 500 by the CDN, so they must never win as the best audio.
+            if (!format.path("drmFamilies").isMissingNode()) continue;
             if (scrambled != null) ciphers.put(format.path("itag").asInt(), scrambled);
         }
         return new Answer(InnerTubePlayer.parse(root), playerId, ciphers);
