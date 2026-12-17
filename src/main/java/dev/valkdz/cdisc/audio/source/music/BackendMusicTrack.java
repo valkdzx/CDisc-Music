@@ -19,23 +19,26 @@ public final class BackendMusicTrack extends AudioTrack {
 
     private final BackendMusicSourceManager sourceManager;
     private final BackendMusicSourceManager.Stream stream;
+    private final String proxyUrl;
     private final long resolvedAt;
 
     BackendMusicTrack(AudioTrackInfo trackInfo, BackendMusicSourceManager sourceManager,
-                      BackendMusicSourceManager.Stream stream) {
-        this(trackInfo, sourceManager, stream, System.currentTimeMillis());
+                      BackendMusicSourceManager.Stream stream, String proxyUrl) {
+        this(trackInfo, sourceManager, stream, proxyUrl, System.currentTimeMillis());
     }
 
     private BackendMusicTrack(AudioTrackInfo trackInfo, BackendMusicSourceManager sourceManager,
-                              BackendMusicSourceManager.Stream stream, long resolvedAt) {
+                              BackendMusicSourceManager.Stream stream, String proxyUrl, long resolvedAt) {
         super(trackInfo);
         this.sourceManager = sourceManager;
         this.stream = stream;
+        this.proxyUrl = proxyUrl;
         this.resolvedAt = resolvedAt;
     }
 
     @Override
     public void process(Playback playback) throws Exception {
+        if (proxyUrl != null && sourceManager.directBlocked() && playProxied(playback)) return;
         BackendMusicSourceManager.Stream fresh = freshStream();
 
         if (fresh.hls()) {
@@ -67,6 +70,26 @@ public final class BackendMusicTrack extends AudioTrack {
         playback.decode(direct, fresh.mimeType());
     }
 
+    // The proxy link never expires, so a search result or a queued track needs no lookup first. An HLS
+    // track is answered with a redirect to its playlist, which only the lookup can play.
+    private boolean playProxied(Playback playback) throws Exception {
+        HttpStream proxied = playback.register(new HttpStream(proxyUrl, -1));
+        String type;
+        try {
+            type = proxied.contentType();
+        } catch (IOException e) {
+            if (playback.stopped()) throw e;
+            proxied.close();
+            return false;
+        }
+        if (type != null && type.toLowerCase(java.util.Locale.ROOT).contains("mpegurl")) {
+            proxied.close();
+            return false;
+        }
+        playback.decode(proxied, type);
+        return true;
+    }
+
     // Both services sign their stream links with an expiry, so a queued or repeated track asks again.
     private BackendMusicSourceManager.Stream freshStream() {
         if (stream != null && System.currentTimeMillis() - resolvedAt <= FRESH_MS) return stream;
@@ -89,6 +112,6 @@ public final class BackendMusicTrack extends AudioTrack {
 
     @Override
     protected AudioTrack makeShallowClone() {
-        return new BackendMusicTrack(trackInfo, sourceManager, stream, resolvedAt);
+        return new BackendMusicTrack(trackInfo, sourceManager, stream, proxyUrl, resolvedAt);
     }
 }

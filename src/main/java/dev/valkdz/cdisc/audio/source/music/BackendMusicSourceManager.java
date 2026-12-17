@@ -107,7 +107,7 @@ public final class BackendMusicSourceManager implements AudioSourceManager {
 
         Stream stream = streamOf(json);
         if (stream == null) throw refused(json, 200);
-        return new BackendMusicTrack(infoOf(json, url), this, stream);
+        return new BackendMusicTrack(infoOf(json, url), this, stream, stream.proxyUrl());
     }
 
     Stream resolve(String url) {
@@ -124,7 +124,7 @@ public final class BackendMusicSourceManager implements AudioSourceManager {
         for (Json entry : list.values()) {
             String url = entry.get("url").text();
             if (url == null || url.isBlank() || !entry.get("available").asBoolean(true)) continue;
-            tracks.add(new BackendMusicTrack(infoOf(entry, url), this, null));
+            tracks.add(new BackendMusicTrack(infoOf(entry, url), this, null, proxyOf(entry)));
         }
         return tracks;
     }
@@ -158,9 +158,12 @@ public final class BackendMusicSourceManager implements AudioSourceManager {
         Json stream = json.get("stream");
         String url = stream.get("url").text();
         if (url == null || url.isBlank()) return null;
+        return new Stream(url, stream.get("protocol").text(), stream.get("mime_type").text(), proxyOf(json));
+    }
+
+    private static String proxyOf(Json json) {
         String proxy = json.get("proxy_audio_url").text();
-        return new Stream(url, stream.get("protocol").text(), stream.get("mime_type").text(),
-                proxy == null || proxy.isBlank() ? null : proxy);
+        return proxy == null || proxy.isBlank() ? null : proxy;
     }
 
     boolean directBlocked() {
