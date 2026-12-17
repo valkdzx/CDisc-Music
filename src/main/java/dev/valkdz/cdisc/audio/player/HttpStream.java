@@ -5,6 +5,7 @@ import dev.valkdz.cdisc.audio.media.MediaInput;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.concurrent.Callable;
 
 public final class HttpStream extends MediaInput {
@@ -18,6 +19,7 @@ public final class HttpStream extends MediaInput {
     private final long chunkBytes;
     private final Callable<String> refresh;
     private Http.Guard guard;
+    private Duration firstAnswer;
     private long length;
     private boolean ranged;
     private long position;
@@ -42,6 +44,11 @@ public final class HttpStream extends MediaInput {
 
     public HttpStream guard(Http.Guard guard) {
         this.guard = guard;
+        return this;
+    }
+
+    public HttpStream firstAnswerWithin(Duration timeout) {
+        this.firstAnswer = timeout;
         return this;
     }
 
@@ -111,7 +118,10 @@ public final class HttpStream extends MediaInput {
 
     private void open() throws IOException {
         long end = chunkBytes > 0 && length > 0 ? Math.min(position + chunkBytes, length) - 1 : -1;
-        HttpResponse<InputStream> response = Http.open(url, position, end, guard, headers);
+        HttpResponse<InputStream> response = firstAnswer == null
+                ? Http.open(url, position, end, guard, headers)
+                : Http.open(url, position, end, guard, firstAnswer, headers);
+        firstAnswer = null;
         int status = response.statusCode();
         // A redirect still standing here is one the client gave up on: a loop, or https to http.
         boolean deadEnd = status == 403 || status == 410 || (status >= 300 && status < 400);

@@ -41,6 +41,10 @@ public final class BackendMusicSourceManager implements AudioSourceManager {
             this.searchPrefix = searchPrefix;
             this.links = links;
         }
+
+        public String label() {
+            return label;
+        }
     }
 
     record Stream(String url, String protocol, String mimeType, String proxyUrl) {
@@ -53,13 +57,16 @@ public final class BackendMusicSourceManager implements AudioSourceManager {
     private final Service service;
     private final String endpoint;
     private final boolean fallback;
+    private final boolean proxy;
     private final Logger logger;
     private volatile boolean directBlocked;
 
-    public BackendMusicSourceManager(Service service, String endpoint, boolean fallback, Logger logger) {
+    public BackendMusicSourceManager(Service service, String endpoint, boolean fallback, boolean proxy,
+                                     Logger logger) {
         this.service = service;
         this.endpoint = endpoint.endsWith("/") ? endpoint.substring(0, endpoint.length() - 1) : endpoint;
         this.fallback = fallback;
+        this.proxy = proxy;
         this.logger = logger;
     }
 
@@ -157,7 +164,7 @@ public final class BackendMusicSourceManager implements AudioSourceManager {
     }
 
     boolean directBlocked() {
-        return directBlocked;
+        return proxy || directBlocked;
     }
 
     void blockDirect(IOException e) {

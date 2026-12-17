@@ -97,11 +97,22 @@ soundcloud:
 # Links and ym:/vk: searches go to the backend first. It needs no token, and albums and
 # playlists open too. The token in tokens.yml is asked only when the backend cannot be
 # reached. Blank a URL to use the token alone.
+#
+# proxy: the audio comes through the backend too, never from the service's own servers.
+# Off, the service's servers are tried first and the backend is used once they fail to
+# answer within a few seconds. VK tracks served as HLS always stream from VK itself.
+#
+# work-only-on-backend: never ask the service itself; the token in tokens.yml is left
+# unused. Implies proxy. With a blank backend-url the service then plays nothing.
 yandex-music:
   backend-url: 'https://2281273.xyz/yandex'
+  proxy: false
+  work-only-on-backend: false
 
 vk-music:
   backend-url: 'https://2281273.xyz/vk'
+  proxy: false
+  work-only-on-backend: false
 
 ### YouTube
 youtube:
