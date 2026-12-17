@@ -126,12 +126,17 @@ public final class Http {
     // A guard sees every hop, so a redirect cannot lead a public link somewhere it may not go.
     public static HttpResponse<InputStream> open(String url, long from, long to, Guard guard, String... headers)
             throws IOException {
+        return open(url, from, to, guard, TIMEOUT, headers);
+    }
+
+    public static HttpResponse<InputStream> open(String url, long from, long to, Guard guard, Duration timeout,
+                                                 String... headers) throws IOException {
         URI target = URI.create(url);
         for (int hop = 0; ; hop++) {
             if (guard != null) guard.check(target);
             HttpRequest.Builder builder = HttpRequest.newBuilder(target)
                     .header("User-Agent", USER_AGENT)
-                    .timeout(TIMEOUT);
+                    .timeout(timeout);
             for (int i = 0; i + 1 < headers.length; i += 2) builder.setHeader(headers[i], headers[i + 1]);
             if (from > 0 || to >= 0) {
                 builder.header("Range", "bytes=" + from + "-" + (to >= 0 ? String.valueOf(to) : ""));

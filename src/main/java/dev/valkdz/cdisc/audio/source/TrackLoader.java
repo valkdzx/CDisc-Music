@@ -441,16 +441,16 @@ public class TrackLoader {
         }
 
         if (config.isYandexMusicEnabled()) {
-            String token = config.getYandexMusicAccessToken();
-            registerBackendMusic(BackendMusicSourceManager.Service.YANDEX,
-                    config.getYandexMusicBackendUrl(), !token.isEmpty());
+            String token = config.isYandexMusicOnlyBackend() ? "" : config.getYandexMusicAccessToken();
+            registerBackendMusic(BackendMusicSourceManager.Service.YANDEX, config.getYandexMusicBackendUrl(),
+                    !token.isEmpty(), config.isYandexMusicProxyEnabled(), config.isYandexMusicOnlyBackend());
             if (!token.isEmpty()) sources.add(new YandexMusicSourceManager(token));
         }
 
         if (config.isVkMusicEnabled()) {
-            String token = config.getVkMusicUserToken();
-            registerBackendMusic(BackendMusicSourceManager.Service.VK,
-                    config.getVkMusicBackendUrl(), !token.isEmpty());
+            String token = config.isVkMusicOnlyBackend() ? "" : config.getVkMusicUserToken();
+            registerBackendMusic(BackendMusicSourceManager.Service.VK, config.getVkMusicBackendUrl(),
+                    !token.isEmpty(), config.isVkMusicProxyEnabled(), config.isVkMusicOnlyBackend());
             if (!token.isEmpty()) sources.add(new VkMusicSourceManager(token));
         }
 
@@ -472,9 +472,15 @@ public class TrackLoader {
     // Must be registered before the token source of the same service: sources are asked
     // in order, and the token source only sees what this one declines.
     private void registerBackendMusic(BackendMusicSourceManager.Service service, String url,
-                                      boolean hasToken) {
-        if (url.isEmpty()) return;
-        sources.add(new BackendMusicSourceManager(service, url, hasToken, plugin.getLogger()));
+                                      boolean hasToken, boolean proxy, boolean onlyBackend) {
+        if (url.isEmpty()) {
+            if (onlyBackend) {
+                plugin.getLogger().warning(service.label() + ": work-only-on-backend is on but backend-url "
+                        + "is blank, so it plays nothing.");
+            }
+            return;
+        }
+        sources.add(new BackendMusicSourceManager(service, url, hasToken, proxy, plugin.getLogger()));
     }
 
     public void reloadSources() {

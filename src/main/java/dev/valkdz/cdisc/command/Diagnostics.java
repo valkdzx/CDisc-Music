@@ -73,9 +73,11 @@ final class Diagnostics {
                     "spotify", "sp:", "client-id and client-secret in tokens.yml"));
         }
         out.add(backendMusic(config.isYandexMusicEnabled(), config.getYandexMusicBackendUrl(),
-                has(config.getYandexMusicAccessToken()), "yandex-music", "ym:", "access-token in tokens.yml"));
+                has(config.getYandexMusicAccessToken()), config.isYandexMusicOnlyBackend(),
+                config.isYandexMusicProxyEnabled(), "yandex-music", "ym:", "access-token in tokens.yml"));
         out.add(backendMusic(config.isVkMusicEnabled(), config.getVkMusicBackendUrl(),
-                has(config.getVkMusicUserToken()), "vk-music", "vk:", "user-token in tokens.yml"));
+                has(config.getVkMusicUserToken()), config.isVkMusicOnlyBackend(),
+                config.isVkMusicProxyEnabled(), "vk-music", "vk:", "user-token in tokens.yml"));
         out.add(source(config.isTiktokEnabled(), true, "tiktok", "tt:", null));
         out.add(source(config.isTwitchEnabled(), true, "twitch", null, null));
         out.add(source(config.isDiscordEnabled(), true, "discord", null, null));
@@ -213,12 +215,17 @@ final class Diagnostics {
         return line(State.READY, label, needs == null ? "no key needed" : "key in tokens.yml");
     }
 
-    private static String backendMusic(boolean enabled, String backend, boolean keyed,
-                                       String name, String prefix, String needs) {
+    private static String backendMusic(boolean enabled, String backend, boolean keyed, boolean onlyBackend,
+                                       boolean proxied, String name, String prefix, String needs) {
+        if (enabled && onlyBackend && !has(backend)) {
+            return line(State.NEEDS_KEY, name, "work-only-on-backend is on, but backend-url is blank");
+        }
         if (!enabled || !has(backend)) return source(enabled, keyed, name, prefix, needs);
 
-        return line(State.READY, name + " (" + prefix + ")", keyed
-                ? "through the backend, token as fallback" : "through the backend, no key needed");
+        String detail = onlyBackend ? "only through the backend, token unused"
+                : keyed ? "through the backend, token as fallback" : "through the backend, no key needed";
+        return line(State.READY, name + " (" + prefix + ")", detail
+                + (proxied && !onlyBackend ? ", audio proxied" : ""));
     }
 
     private static String defaultPreset(dev.valkdz.cdisc.feature.lyrics.HologramPresets.Assignment everyone) {

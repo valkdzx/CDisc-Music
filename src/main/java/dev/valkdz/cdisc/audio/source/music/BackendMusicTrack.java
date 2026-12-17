@@ -10,10 +10,12 @@ import dev.valkdz.cdisc.audio.source.hls.HlsVodAudioTrack;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.Duration;
 
 public final class BackendMusicTrack extends AudioTrack {
 
     private static final long FRESH_MS = 5 * 60 * 1000L;
+    private static final Duration DIRECT_ANSWER = Duration.ofSeconds(4);
 
     private final BackendMusicSourceManager sourceManager;
     private final BackendMusicSourceManager.Stream stream;
@@ -50,8 +52,9 @@ public final class BackendMusicTrack extends AudioTrack {
             return;
         }
 
-        // Some hosts are reset by the service's CDN, so the link is opened before decoding to fall back early.
-        HttpStream direct = playback.register(new HttpStream(fresh.url(), -1));
+        // Some hosts are reset by the service's CDN, or never answered, so the link is opened
+        // before decoding and given only seconds: the proxy is there either way.
+        HttpStream direct = playback.register(new HttpStream(fresh.url(), -1).firstAnswerWithin(DIRECT_ANSWER));
         try {
             direct.contentType();
         } catch (IOException e) {
@@ -74,9 +77,9 @@ public final class BackendMusicTrack extends AudioTrack {
 
     public Download openForDownload() throws IOException {
         BackendMusicSourceManager.Stream fresh = freshStream();
-        return fresh.hls()
-                ? new Download(null, "audio/mpeg", HlsVodAudioTrack.openWhole(fresh.url()))
-                : new Download(fresh.url(), fresh.mimeType(), null);
+        if (fresh.hls()) return new Download(null, "audio/mpeg", HlsVodAudioTrack.openWhole(fresh.url()));
+        boolean viaProxy = fresh.proxyUrl() != null && sourceManager.directBlocked();
+        return new Download(viaProxy ? fresh.proxyUrl() : fresh.url(), fresh.mimeType(), null);
     }
 
     @Override

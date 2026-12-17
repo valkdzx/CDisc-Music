@@ -130,6 +130,14 @@ public final class SourcesConfig {
         return routeDefaultNode(cfg.getString("vk-music.backend-url"), "vk");
     }
 
+    public boolean musicProxy(String service) {
+        return cfg.getBoolean(service + ".proxy", false);
+    }
+
+    public boolean musicOnlyBackend(String service) {
+        return cfg.getBoolean(service + ".work-only-on-backend", false);
+    }
+
     public List<BackendNodes.Node> backendNodes() {
         List<Map<?, ?>> configured = cfg.getMapList("nodes.list");
         List<BackendNodes.Node> nodes = new ArrayList<>();

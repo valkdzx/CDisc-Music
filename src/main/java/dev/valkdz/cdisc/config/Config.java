@@ -157,6 +157,22 @@ public final class Config {
         return sources.vkMusicBackendUrl();
     }
 
+    public boolean isYandexMusicOnlyBackend() {
+        return sources.musicOnlyBackend("yandex-music");
+    }
+
+    public boolean isYandexMusicProxyEnabled() {
+        return sources.musicProxy("yandex-music") || isYandexMusicOnlyBackend();
+    }
+
+    public boolean isVkMusicOnlyBackend() {
+        return sources.musicOnlyBackend("vk-music");
+    }
+
+    public boolean isVkMusicProxyEnabled() {
+        return sources.musicProxy("vk-music") || isVkMusicOnlyBackend();
+    }
+
     public int getSearchDefaultResults() {
         return sources.searchDefaultResults();
     }
