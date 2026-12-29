@@ -112,7 +112,7 @@ Four files in `plugins/CDisc/`, re-read by `/cdisc admin reload`:
 | `permissions.yml` | Who may do what, and the limits on players who aren't staff. |
 
 An upgrade rebuilds each file from the new jar: new settings arrive with their defaults, your changes stay, and the
-previous file is kept as `<name>.old`.
+previous file is kept as `old/<name>.old`.
 
 ## Developer API
 

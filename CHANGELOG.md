@@ -4,6 +4,7 @@
 
 - HEX colours in language files and in `lyrics.color` of config.yml: write `&#FF55AA` or `<#FF55AA>` instead of spelling out `§x§F§F§5§5§A§A`
 - `disc-title-showlimit` in config.yml shortens long track titles in the boss bar and the action bar: at 20, whatever follows the 20th character becomes `...`. The player screen keeps the full title. 0, the default, never shortens
+- Copies of settings files kept before a rewrite go into an `old` folder laid out like the plugin folder, e.g. `old/languages/ru_RU.yml.old`; the ones already lying next to the files are moved there on startup
 
 ## 2.2.7
 

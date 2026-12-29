@@ -169,7 +169,7 @@ public final class ConfigEditor {
             String updated = apply(name, bundled, current, changes);
             if (updated.equals(current)) return;
 
-            ConfigUpgrade.backUp(file, plugin.getLogger());
+            ConfigUpgrade.backUp(plugin.getDataFolder().toPath(), name, plugin.getLogger());
             Path temp = file.toPath().resolveSibling(file.getName() + ".tmp");
             Files.writeString(temp, updated, StandardCharsets.UTF_8);
             try {

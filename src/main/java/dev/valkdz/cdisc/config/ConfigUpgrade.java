@@ -31,6 +31,8 @@ public final class ConfigUpgrade {
 
     private static final String BASELINE_FOLDER = ".shipped";
 
+    private static final String BACKUP_FOLDER = "old";
+
     private static final Pattern KEY = Pattern.compile("^(\\s*)([^#:][^:]*):(?:\\s+(.*?))?\\s*$");
 
     public static final List<String> FILES = List.of(
@@ -50,6 +52,7 @@ public final class ConfigUpgrade {
     }
 
     public static void runAll(Main plugin) {
+        gatherBackups(plugin.getDataFolder().toPath(), plugin.getLogger());
         for (String name : FILES) {
             try {
                 run(plugin, name);
@@ -89,7 +92,7 @@ public final class ConfigUpgrade {
             return;
         }
 
-        backUp(file, plugin.getLogger());
+        backUp(plugin.getDataFolder().toPath(), name, plugin.getLogger());
         Files.writeString(file.toPath(), outcome.text, StandardCharsets.UTF_8);
         remember(baseline, bundledText, plugin.getLogger());
         report(plugin.getLogger(), name, outcome);
@@ -300,19 +303,37 @@ public final class ConfigUpgrade {
         log.info(note.toString());
     }
 
-    static void backUp(File file, Logger log) {
+    static void backUp(Path folder, String name, Logger log) {
         try {
-            Path backup = file.toPath().resolveSibling(backupName(file.getName()));
-            Files.copy(file.toPath(), backup, StandardCopyOption.REPLACE_EXISTING);
+            Path backup = folder.resolve(backupName(name));
+            Files.createDirectories(backup.getParent());
+            Files.copy(folder.resolve(name), backup, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
-            log.warning("Couldn't keep a copy of " + file.getName()
+            log.warning("Couldn't keep a copy of " + name
                     + " before rewriting it: " + e.getMessage());
         }
     }
 
     private static String backupName(String name) {
-        String bare = name.substring(name.lastIndexOf('/') + 1);
-        return bare + ".old";
+        return BACKUP_FOLDER + "/" + name + ".old";
+    }
+
+    static void gatherBackups(Path folder, Logger log) {
+        for (String name : FILES) {
+            Path stray = folder.resolve(name + ".old");
+            Path backup = folder.resolve(backupName(name));
+            try {
+                if (!Files.isRegularFile(stray)) continue;
+                if (Files.exists(backup)
+                        && Files.getLastModifiedTime(stray).compareTo(Files.getLastModifiedTime(backup)) <= 0) {
+                    continue;
+                }
+                Files.createDirectories(backup.getParent());
+                Files.move(stray, backup, StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException e) {
+                log.warning("Couldn't move " + name + ".old into " + BACKUP_FOLDER + ": " + e.getMessage());
+            }
+        }
     }
 
     private static String readBaseline(Path baseline) {
