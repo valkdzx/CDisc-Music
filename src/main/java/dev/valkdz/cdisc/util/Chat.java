@@ -94,9 +94,18 @@ public final class Chat {
     }
 
     public static void actionBar(Player player, String message, int red, int green, int blue) {
-        TextComponent component = new TextComponent(message == null ? " " : message);
-        component.setColor(ChatColor.of(new Color(clamp(red), clamp(green), clamp(blue))));
-        actionBar(player, component);
+        actionBar(player, tinted(message, red, green, blue));
+    }
+
+    // The client reads § codes in a raw component too, except the HEX ones, so they become components here.
+    static TextComponent tinted(String message, int red, int green, int blue) {
+        ChatColor tint = ChatColor.of(new Color(clamp(red), clamp(green), clamp(blue)));
+        TextComponent component = new TextComponent();
+        component.setColor(tint);
+        for (BaseComponent part : TextComponent.fromLegacyText(message == null ? " " : message, tint)) {
+            component.addExtra(part);
+        }
+        return component;
     }
 
     public static void clearActionBar(Player player) {

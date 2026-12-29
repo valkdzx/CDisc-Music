@@ -326,21 +326,22 @@ public final class CarriedLyrics {
         if (!result.isFound()) return HIDDEN;
 
         long at = apm.lyricsPosition(origin, info, result.lyrics());
-        List<String> lines = window(result.lyrics(), at, own, config);
+        // A sidebar row holds PREFIX_LIMIT characters with its codes, and a gradient takes 15 a letter.
+        List<String> lines = window(result.lyrics(), at, own, own.lyricsStyle().withoutGradients(), config);
         if (lines.isEmpty()) return HIDDEN;
 
         Map<HologramStyle, String> overhead = new HashMap<>();
         for (HologramStyle style : state.styles) {
-            overhead.put(style, String.join("\n", window(result.lyrics(), at, style, config)));
+            overhead.put(style, String.join("\n", window(result.lyrics(), at, style, style.lyricsStyle(), config)));
         }
         return new Plan(info.title(), lines, overhead);
     }
 
     private List<String> window(SyncedLyrics lyrics, long position, HologramStyle style,
-                                Config config) {
+                                LyricsStyle colours, Config config) {
         return LyricsRenderer.window(lyrics, position,
                 new LyricsRenderer.Options(style.linesBefore(), style.linesAfter(),
-                        style.lyricsStyle(),
+                        colours,
                         style.countdown() ? config.getLyricsCountdownSeconds() * 1000L : 0L,
                         config.getLyricsCountdownFilled(), config.getLyricsCountdownEmpty(),
                         1f));

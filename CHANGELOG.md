@@ -3,6 +3,8 @@
 ## 2.2.8
 
 - HEX colours in language files and in `lyrics.color` of config.yml: write `&#FF55AA` or `<#FF55AA>` instead of spelling out `§x§F§F§5§5§A§A`
+- Gradients in the same places: `<gradient:#FF55AA:#55FFFF>text</gradient>`, 2 to 8 colours. In a language file one also runs over the track title or name put into the text; in `lyrics.color` it runs over each line
+- Style tags in language files: colour names such as `<gold>`, and `<bold>`, `<italic>`, `<underlined>`, `<strikethrough>`, `<obfuscated>`, each closed with `</...>`
 - `disc-title-showlimit` in config.yml shortens long track titles in the boss bar and the action bar: at 20, whatever follows the 20th character becomes `...`. The player screen keeps the full title. 0, the default, never shortens
 - Copies of settings files kept before a rewrite go into an `old` folder laid out like the plugin folder, e.g. `old/languages/ru_RU.yml.old`; the ones already lying next to the files are moved there on startup
 

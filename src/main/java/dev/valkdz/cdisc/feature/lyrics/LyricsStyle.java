@@ -1,6 +1,8 @@
 package dev.valkdz.cdisc.feature.lyrics;
 
-import java.util.Locale;
+import dev.valkdz.cdisc.util.Colors;
+
+import java.util.Arrays;
 
 public final class LyricsStyle {
 
@@ -15,18 +17,18 @@ public final class LyricsStyle {
 
     private final String currentPrefix;
     private final String otherPrefix;
-    private final int currentRgb;
-    private final int otherRgb;
+    private final int[] currentStops;
+    private final int[] otherStops;
     private final String currentFormats;
     private final String otherFormats;
 
     private LyricsStyle(String currentPrefix, String otherPrefix,
-                        int currentRgb, int otherRgb,
+                        int[] currentStops, int[] otherStops,
                         String currentFormats, String otherFormats) {
         this.currentPrefix = currentPrefix;
         this.otherPrefix = otherPrefix;
-        this.currentRgb = currentRgb;
-        this.otherRgb = otherRgb;
+        this.currentStops = currentStops;
+        this.otherStops = otherStops;
         this.currentFormats = currentFormats;
         this.otherFormats = otherFormats;
     }
@@ -34,7 +36,7 @@ public final class LyricsStyle {
     public static LyricsStyle of(String current, String other) {
         Parsed lit = parse(current);
         Parsed dim = parse(other);
-        return new LyricsStyle(current, other, lit.rgb, dim.rgb, lit.formats, dim.formats);
+        return new LyricsStyle(current, other, lit.stops, dim.stops, lit.formats, dim.formats);
     }
 
     public String current() {
@@ -46,18 +48,18 @@ public final class LyricsStyle {
     }
 
     public boolean canBlend() {
-        return currentRgb >= 0 && otherRgb >= 0;
+        return currentStops.length > 0 && otherStops.length > 0;
     }
 
     public String rising(float progress) {
         if (!canBlend()) return progress >= 1f ? currentPrefix : otherPrefix;
-        return hex(blend(otherRgb, currentRgb, clamp(progress)))
+        return between(otherStops, currentStops, clamp(progress))
                 + (progress >= 0.5f ? currentFormats : otherFormats);
     }
 
     public String falling(float progress) {
         if (!canBlend()) return progress >= 1f ? otherPrefix : currentPrefix;
-        return hex(blend(currentRgb, otherRgb, clamp(progress)))
+        return between(currentStops, otherStops, clamp(progress))
                 + (progress >= 0.5f ? otherFormats : currentFormats);
     }
 
@@ -78,13 +80,30 @@ public final class LyricsStyle {
         return Math.round(a + t * (b - a));
     }
 
-    private static String hex(int rgb) {
-        String digits = String.format(Locale.ROOT, "%06x", rgb & 0xFFFFFF);
-        StringBuilder out = new StringBuilder(14).append('§').append('x');
-        for (int i = 0; i < 6; i++) {
-            out.append('§').append(digits.charAt(i));
+    // Enough places to land on every stop of both sides, so neither gradient changes as a fade starts.
+    private static String between(int[] from, int[] to, float t) {
+        int places = from.length == 1 ? to.length : to.length == 1 ? from.length
+                : from.length == to.length ? from.length : (from.length - 1) * (to.length - 1) + 1;
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < places; i++) {
+            double place = places == 1 ? 0 : i / (double) (places - 1);
+            out.append(Colors.hex(blend(Colors.at(from, place), Colors.at(to, place), t)));
         }
         return out.toString();
+    }
+
+    public static String paint(String prefix, String text) {
+        Parsed parsed = parse(prefix);
+        return parsed.stops.length < 2 ? prefix + text : Colors.paint(parsed.formats + text, parsed.stops);
+    }
+
+    public LyricsStyle withoutGradients() {
+        return of(firstColour(currentPrefix), firstColour(otherPrefix));
+    }
+
+    private static String firstColour(String prefix) {
+        Parsed parsed = parse(prefix);
+        return parsed.stops.length < 2 ? prefix : Colors.hex(parsed.stops[0]) + parsed.formats;
     }
 
     public static String withOpacity(String prefix, int opacity) {
@@ -92,9 +111,9 @@ public final class LyricsStyle {
         if (alpha >= 255) return prefix;
 
         Parsed parsed = parse(prefix);
-        if (parsed.rgb < 0) return prefix;
+        if (parsed.stops.length == 0) return prefix;
 
-        return hex(blend(0x000000, parsed.rgb, alpha / 255f)) + parsed.formats;
+        return between(new int[]{0x000000}, parsed.stops, alpha / 255f) + parsed.formats;
     }
 
     public static char colorCode(String prefix) {
@@ -135,13 +154,15 @@ public final class LyricsStyle {
     private static String colourPartOf(String prefix) {
         if (prefix == null) return "";
         StringBuilder out = new StringBuilder();
+        int hexEnd = -1;
         for (int i = 0; i + 1 < prefix.length(); i++) {
             if (prefix.charAt(i) != '§') continue;
             char code = Character.toLowerCase(prefix.charAt(i + 1));
 
             if (code == 'x' && i + 13 < prefix.length()) {
-                out.setLength(0);
+                if (i != hexEnd) out.setLength(0);
                 out.append(prefix, i, i + 14);
+                hexEnd = i + 14;
                 i += 13;
                 continue;
             }
@@ -154,13 +175,14 @@ public final class LyricsStyle {
         return out.toString();
     }
 
-    private record Parsed(int rgb, String formats) {
+    private record Parsed(int[] stops, String formats) {
     }
 
     private static Parsed parse(String prefix) {
-        if (prefix == null || prefix.isEmpty()) return new Parsed(-1, "");
+        if (prefix == null || prefix.isEmpty()) return new Parsed(new int[0], "");
 
-        int rgb = -1;
+        int[] stops = new int[0];
+        int hexEnd = -1;
         StringBuilder formats = new StringBuilder();
 
         for (int i = 0; i < prefix.length(); i++) {
@@ -173,20 +195,26 @@ public final class LyricsStyle {
                 for (int d = 0; d < 6; d++) {
                     digits.append(prefix.charAt(i + 3 + d * 2));
                 }
-                rgb = parseHex(digits.toString(), rgb);
+                int rgb = parseHex(digits.toString(), -1);
+                if (rgb >= 0) {
+                    stops = i == hexEnd ? Arrays.copyOf(stops, stops.length + 1) : new int[1];
+                    stops[stops.length - 1] = rgb;
+                }
+                hexEnd = i + 14;
                 i += 13;
                 continue;
             }
 
             if (code == '#' && i + 7 < prefix.length()) {
-                rgb = parseHex(prefix.substring(i + 2, i + 8), rgb);
+                int rgb = parseHex(prefix.substring(i + 2, i + 8), -1);
+                if (rgb >= 0) stops = new int[]{rgb};
                 i += 7;
                 continue;
             }
 
             int index = Character.digit(code, 16);
             if (index >= 0) {
-                rgb = LEGACY_RGB[index];
+                stops = new int[]{LEGACY_RGB[index]};
                 i++;
                 continue;
             }
@@ -197,7 +225,7 @@ public final class LyricsStyle {
             }
         }
 
-        return new Parsed(rgb, formats.toString());
+        return new Parsed(stops, formats.toString());
     }
 
     private static int parseHex(String digits, int fallback) {

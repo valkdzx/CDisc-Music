@@ -54,7 +54,7 @@ public final class LyricsRenderer {
         for (int i = first; i <= last; i++) {
             SyncedLyrics.Line line = lyrics.lines().get(i);
             String text = line.isBlank() ? BREAK_MARKER : line.text();
-            out.add(colorFor(options, i, current) + text);
+            out.add(LyricsStyle.paint(colorFor(options, i, current), text));
         }
         return out;
     }
@@ -70,7 +70,8 @@ public final class LyricsRenderer {
                     : LyricsStyle.withOpacity(message.color(), nameOpacity);
             String text = i == messages.size() - 1 ? style.rising(options.fade()) : style.current();
 
-            out.add(name + "[" + message.author() + "]: " + text + message.text());
+            out.add(LyricsStyle.paint(name, "[" + message.author() + "]: ")
+                    + LyricsStyle.paint(text, message.text()));
         }
         return out;
     }
@@ -90,8 +91,8 @@ public final class LyricsRenderer {
         StringBuilder dots = new StringBuilder();
         for (int i = 1; i <= steps; i++) {
             if (i > 1) dots.append(' ');
-            dots.append(i <= step ? options.style().current() + options.filledDot()
-                    : options.style().other() + options.emptyDot());
+            dots.append(i <= step ? LyricsStyle.paint(options.style().current(), options.filledDot())
+                    : LyricsStyle.paint(options.style().other(), options.emptyDot()));
         }
         return dots.toString();
     }

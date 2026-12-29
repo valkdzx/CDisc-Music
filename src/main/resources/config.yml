@@ -4,7 +4,12 @@
 ### Language
 # auto (per-player client language), or one of ar_SA, de_DE, en_US, es_ES, he_IL, ru_RU, uk_UA.
 # Any other languages/<name>.yml works too; missing keys fall back to English.
-# Colours in language files: &a, &l and so on, or HEX as &#FF55AA or <#FF55AA>. Keep the quotes.
+# Colours in language files, all inside the quotes:
+#   &a, &l and the other & codes; HEX as &#FF55AA or <#FF55AA>
+#   <gradient:#FF55AA:#55FFFF>text</gradient>, 2 to 8 colours, HEX or names
+#   <red>, <gold>, <light_purple> and the other Minecraft names
+#   <bold>, <italic>, <underlined>, <strikethrough>, <obfuscated>, or <b>, <i>, <u>, <st>, <obf>
+# </...> goes back to the colour before the tag; <reset> clears everything.
 language: auto
 
 ### Voice backend
@@ -167,7 +172,8 @@ lyrics:
   lines-before: 1
   lines-after: 2
 
-  # & codes, or HEX as "&#FF55AA" or "<#FF55AA>". Keep the quotes.
+  # & codes, HEX as "&#FF55AA" or "<#FF55AA>", or a gradient over each line:
+  # "<gradient:#FF55AA:#55FFFF>". Keep the quotes. The sidebar shows only its first colour.
   color:
     current: "&f"
     other: "&7"

@@ -1,5 +1,6 @@
 package dev.valkdz.cdisc.feature.lyrics;
 
+import dev.valkdz.cdisc.util.Colors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -145,5 +146,35 @@ class LyricsStyleTest {
         String digits = String.format("%06x", rgb);
         for (int i = 0; i < 6; i++) out.append(S).append(digits.charAt(i));
         return out.toString();
+    }
+
+    @Test
+    @DisplayName("a gradient colour is painted over the whole line")
+    void paintsGradientLine() {
+        String prefix = Colors.prefix("<gradient:#ff0000:#0000ff>&l");
+        assertEquals(Colors.hex(0xFF0000) + "§la" + Colors.hex(0x0000FF) + "§lb", LyricsStyle.paint(prefix, "ab"));
+        assertEquals("§7ab", LyricsStyle.paint("§7", "ab"));
+        assertEquals(Colors.hex(0xFF0000) + "§l", LyricsStyle.of(prefix, "§7").withoutGradients().current());
+    }
+
+    @Test
+    @DisplayName("a fade between a gradient and a plain colour starts and ends on them exactly")
+    void fadesGradient() {
+        String gradient = Colors.prefix("<gradient:#ff0000:#00ff00:#0000ff>");
+        LyricsStyle style = LyricsStyle.of(gradient, Colors.hex(0x777777));
+        assertEquals(gradient, style.rising(1f));
+        assertEquals(LyricsStyle.paint(Colors.hex(0x777777), "a"), LyricsStyle.paint(style.falling(1f), "a"));
+
+        LyricsStyle both = LyricsStyle.of(gradient, Colors.prefix("<gradient:#000000:#ffffff>"));
+        assertEquals(LyricsStyle.paint(gradient, "abcde"), LyricsStyle.paint(both.rising(1f), "abcde"));
+    }
+
+    @Test
+    @DisplayName("opacity and formats set in the menu keep every colour of a gradient")
+    void editsGradient() {
+        String gradient = Colors.prefix("<gradient:#ff0000:#0000ff>");
+        assertEquals(gradient + "§l", LyricsStyle.toggleFormat(gradient, 'l'));
+        assertEquals(gradient, LyricsStyle.toggleFormat(gradient + "§l", 'l'));
+        assertEquals(Colors.hex(0x800000) + Colors.hex(0x000080), LyricsStyle.withOpacity(gradient, 128));
     }
 }

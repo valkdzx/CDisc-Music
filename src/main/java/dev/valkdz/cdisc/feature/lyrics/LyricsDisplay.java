@@ -882,10 +882,10 @@ public final class LyricsDisplay {
 
         List<String> lines = new ArrayList<>();
         if (body != null) lines.addAll(body.apply(options));
-        if (body == null && header != null) lines.add(style.trackColor() + header);
+        if (body == null && header != null) lines.add(LyricsStyle.paint(style.trackColor(), header));
         if (lines.isEmpty()) return NOTHING;
 
-        String footer = body != null && header != null ? style.trackColor() + header : null;
+        String footer = body != null && header != null ? LyricsStyle.paint(style.trackColor(), header) : null;
         boolean slide = variant.slidePending;
         variant.slidePending = false;
         return new Frame(String.join("\n", lines), footer, slide);

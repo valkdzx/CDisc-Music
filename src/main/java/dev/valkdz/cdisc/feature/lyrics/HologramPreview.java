@@ -117,10 +117,10 @@ public final class HologramPreview {
 
         List<String> lines = LyricsRenderer.window(sample, SAMPLE_POSITION, options);
         lines.add(" ");
-        lines.add(style.trackColor() + LyricsMode.TRACK_LYRICS.header(
+        lines.add(LyricsStyle.paint(style.trackColor(), LyricsMode.TRACK_LYRICS.header(
                 plugin.getMessageManager().get(player, "gui.lyrics_look.preview_title"),
                 plugin.getMessageManager().get(player, "gui.lyrics_look.preview_author"),
-                SAMPLE_POSITION, SAMPLE_DURATION));
+                SAMPLE_POSITION, SAMPLE_DURATION)));
         return String.join("\n", lines);
     }
 

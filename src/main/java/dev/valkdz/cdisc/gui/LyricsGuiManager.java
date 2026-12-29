@@ -344,11 +344,11 @@ public class LyricsGuiManager {
         lore.add("§7" + plugin.getMessageManager().get(player, holder.getServerPreset() == null
                 ? "gui.lyrics_look.preset_lore" : "command.server_preset.lore"));
         lore.add("");
-        lore.add(colours.other() + plugin.getMessageManager().get(player, "gui.lyrics_look.sample_other"));
-        lore.add(colours.current() + plugin.getMessageManager().get(player, "gui.lyrics_look.sample_current"));
-        lore.add(colours.other() + plugin.getMessageManager().get(player, "gui.lyrics_look.sample_other"));
+        lore.add(LyricsStyle.paint(colours.other(), plugin.getMessageManager().get(player, "gui.lyrics_look.sample_other")));
+        lore.add(LyricsStyle.paint(colours.current(), plugin.getMessageManager().get(player, "gui.lyrics_look.sample_current")));
+        lore.add(LyricsStyle.paint(colours.other(), plugin.getMessageManager().get(player, "gui.lyrics_look.sample_other")));
         lore.add("");
-        lore.add(style.trackColor() + plugin.getMessageManager().get(player, "gui.lyrics_look.sample_track"));
+        lore.add(LyricsStyle.paint(style.trackColor(), plugin.getMessageManager().get(player, "gui.lyrics_look.sample_track")));
 
         return simple(Material.PLAYER_HEAD, title(player, holder), lore);
     }

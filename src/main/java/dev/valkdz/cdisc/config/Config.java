@@ -450,15 +450,15 @@ public final class Config {
     }
 
     public String getLyricsCurrentColor() {
-        return Colors.translate(cfg().getString("lyrics.color.current", "&f"));
+        return Colors.prefix(cfg().getString("lyrics.color.current", "&f"));
     }
 
     public String getLyricsOtherColor() {
-        return Colors.translate(cfg().getString("lyrics.color.other", "&7"));
+        return Colors.prefix(cfg().getString("lyrics.color.other", "&7"));
     }
 
     public String getLyricsTrackColor() {
-        return Colors.translate(cfg().getString("lyrics.color.track", "&6"));
+        return Colors.prefix(cfg().getString("lyrics.color.track", "&6"));
     }
 
     public int getLyricsFadeTicks() {

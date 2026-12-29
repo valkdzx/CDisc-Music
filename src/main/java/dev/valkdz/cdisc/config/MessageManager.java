@@ -26,9 +26,13 @@ public class MessageManager {
 
     private static final String NO_AUTHOR = "\u0000";
 
-    private static final Pattern AFTER_NO_AUTHOR = Pattern.compile("\u0000\\s*(?:\u00a7.)*\\s*[-\u2013\u2014]\\s*");
+    private static final String STYLING = "((?:\\s|\u00a7.|" + Colors.MARK + ")*)";
 
-    private static final Pattern BEFORE_NO_AUTHOR = Pattern.compile("\\s*(?:\u00a7.)*\\s*[-\u2013\u2014]\\s*(?:\u00a7.)*\u0000");
+    private static final Pattern AFTER_NO_AUTHOR =
+            Pattern.compile("\u0000" + STYLING + "[-\u2013\u2014]\\s*(?=(\u00a7)?)");
+
+    private static final Pattern BEFORE_NO_AUTHOR =
+            Pattern.compile(STYLING + "[-\u2013\u2014]" + STYLING + "\u0000");
 
     private static final String AUTO = "auto";
 
@@ -151,16 +155,24 @@ public class MessageManager {
         // Every template sets author and title apart with a dash; a one-line track drops the author and its dash.
         Object[] marked = args.clone();
         marked[authorAt] = NO_AUTHOR;
-        return dropAuthor(get(player, path, marked));
+        return Colors.finish(dropAuthor(fill(player, path, marked)));
     }
 
     static String dropAuthor(String text) {
-        String cut = AFTER_NO_AUTHOR.matcher(text).replaceFirst("");
-        if (cut.equals(text)) cut = BEFORE_NO_AUTHOR.matcher(text).replaceFirst("");
+        String cut = AFTER_NO_AUTHOR.matcher(text).replaceFirst(found ->
+                Colors.stylingOf(found.group(1), found.group(2) == null));
+        if (cut.equals(text)) {
+            cut = BEFORE_NO_AUTHOR.matcher(text).replaceFirst(found ->
+                    Colors.stylingOf(found.group(1) + found.group(2), true));
+        }
         return cut.replace(NO_AUTHOR, "");
     }
 
     public String get(Player player, String path, Object... args) {
+        return Colors.finish(fill(player, path, args));
+    }
+
+    private String fill(Player player, String path, Object... args) {
         String locale = localeFor(player);
 
         FileConfiguration config = locales.get(locale);
@@ -172,7 +184,13 @@ public class MessageManager {
         if (message == null) {
             return "§c[Missing: " + locale + "." + path + "]";
         }
-        return args.length > 0 ? String.format(message, args) : message;
+        if (args.length == 0) return message;
+
+        Object[] clean = args.clone();
+        for (int i = 0; i < clean.length; i++) {
+            if (clean[i] instanceof String text) clean[i] = Colors.withoutMarkers(text);
+        }
+        return String.format(message, clean);
     }
 
     private String template(String locale, FileConfiguration config, String path) {
@@ -183,7 +201,7 @@ public class MessageManager {
         String raw = config.getString(path);
         if (raw == null) return null;
 
-        String message = Normalizer.normalize(Colors.translate(raw), Normalizer.Form.NFC);
+        String message = Normalizer.normalize(Colors.parse(raw), Normalizer.Form.NFC);
         known.put(path, message);
         return message;
     }
