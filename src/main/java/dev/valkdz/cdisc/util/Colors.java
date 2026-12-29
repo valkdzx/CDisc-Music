@@ -16,7 +16,7 @@ public final class Colors {
     private static final char SPLIT = '\uFDD1';
     private static final char CLOSE = '\uFDD2';
 
-    public static final String MARK = OPEN + "[0-9a-f]*" + SPLIT + "|" + CLOSE;
+    public static final String MARK = OPEN + "w?[0-9a-f]*" + SPLIT + "|" + CLOSE;
 
     private static final Pattern MARKS = Pattern.compile(MARK);
 
@@ -29,6 +29,18 @@ public final class Colors {
     private static final Pattern TAG = Pattern.compile("<(/?)(#[0-9A-Fa-f]{6}|[A-Za-z_]+)((?::[#A-Za-z0-9_]+)*)>");
 
     private static final int MAX_STOPS = 8;
+
+    private static final char WAVE = 'w';
+
+    // Stands before the HEX codes of a lyrics colour whose gradient moves. Minecraft has no such code.
+    public static final String MOVING = "§" + WAVE;
+
+    private static final int BEAT_MS = 100;
+
+    private record Motion(int beats, boolean left) {
+    }
+
+    private static volatile Motion motion = new Motion(30, false);
 
     private static final String RESET = "§r";
 
@@ -62,6 +74,35 @@ public final class Colors {
     }
 
     public static String finish(String parsed) {
+        return finish(parsed, 0);
+    }
+
+    public static boolean moves(String parsed) {
+        return motion.beats > 0 && parsed.indexOf("" + OPEN + WAVE) >= 0;
+    }
+
+    // Below a second a round is a flicker, not a wave; 0 stops it.
+    public static void setWave(double seconds, boolean left) {
+        double round = seconds > 0 ? Math.max(1, Math.min(60, seconds)) : 0;
+        motion = new Motion((int) Math.round(round * 1000 / BEAT_MS), left);
+    }
+
+    public static long beat() {
+        return motion.beats > 0 ? System.currentTimeMillis() / BEAT_MS : 0;
+    }
+
+    public static double phase() {
+        return phase(System.currentTimeMillis() / BEAT_MS);
+    }
+
+    static double phase(long beat) {
+        Motion now = motion;
+        if (now.beats == 0) return 0;
+        double phase = beat % now.beats / (double) now.beats;
+        return now.left ? 1 - phase : phase;
+    }
+
+    public static String finish(String parsed, double phase) {
         if (parsed.indexOf(OPEN) < 0) return parsed;
 
         StringBuilder out = new StringBuilder(parsed.length() * 8);
@@ -72,7 +113,9 @@ public final class Colors {
             int split = parsed.indexOf(SPLIT, open);
             int close = parsed.indexOf(CLOSE, split);
             int end = close < 0 ? parsed.length() : close;
-            out.append(paint(parsed.substring(split + 1, end), stops(parsed.substring(open + 1, split))));
+            boolean wave = parsed.charAt(open + 1) == WAVE;
+            int[] stops = stops(parsed.substring(open + (wave ? 2 : 1), split));
+            out.append(paint(parsed.substring(split + 1, end), stops, wave, phase));
             at = close < 0 ? end : end + 1;
         }
         return out.append(parsed, at, parsed.length()).toString();
@@ -94,8 +137,9 @@ public final class Colors {
     public static String prefix(String raw) {
         return MARKS.matcher(parse(raw)).replaceAll(mark -> {
             if (mark.group().charAt(0) == CLOSE) return "";
-            StringBuilder codes = new StringBuilder();
-            for (int stop : stops(mark.group().substring(1, mark.group().length() - 1))) codes.append(hex(stop));
+            boolean wave = mark.group().charAt(1) == WAVE;
+            StringBuilder codes = new StringBuilder(wave ? MOVING : "");
+            for (int stop : stops(mark.group().substring(wave ? 2 : 1, mark.group().length() - 1))) codes.append(hex(stop));
             return codes.toString();
         });
     }
@@ -131,7 +175,7 @@ public final class Colors {
     }
 
     // A colour code inside the text wins over the gradient until §r hands the text back to it.
-    public static String paint(String text, int[] stops) {
+    public static String paint(String text, int[] stops, boolean wave, double phase) {
         int length = 0;
         for (int i = 0; i < text.length(); ) {
             int code = codeLength(text, i);
@@ -172,7 +216,8 @@ public final class Colors {
 
             int point = text.codePointAt(i);
             if (!joins(text, i)) {
-                String style = hex(at(stops, length < 2 ? 0 : seen / (double) (length - 1))) + formats;
+                double place = wave ? seen / (double) length - phase : length < 2 ? 0 : seen / (double) (length - 1);
+                String style = hex(at(stops, wave ? place - Math.floor(place) : place)) + formats;
                 boolean invisible = Character.isWhitespace(point) && formats.isEmpty() && !last.isEmpty();
                 if (!own && !invisible && !style.equals(last)) {
                     out.append(style);
@@ -271,7 +316,7 @@ public final class Colors {
         }
 
         private boolean open(String name, String arguments) {
-            if (name.equals("gradient")) return openGradient(arguments);
+            if (name.equals("gradient") || name.equals("wave")) return openGradient(name, arguments);
             if (!arguments.isEmpty()) return false;
 
             if (name.equals("reset")) {
@@ -294,16 +339,19 @@ public final class Colors {
             return true;
         }
 
-        private boolean openGradient(String arguments) {
+        private boolean openGradient(String name, String arguments) {
             int[] stops = arguments.isEmpty() ? new int[0]
                     : Arrays.stream(arguments.substring(1).split(":")).mapToInt(Colors::rgb).toArray();
             if (stops.length < 2 || stops.length > MAX_STOPS) return false;
             for (int stop : stops) if (stop < 0) return false;
 
             endGradient();
-            tags.push(new Tag("gradient", colour));
-            out.append(OPEN);
+            tags.push(new Tag(name, colour));
+            boolean wave = name.equals("wave");
+            out.append(OPEN).append(wave ? "w" : "");
             for (int stop : stops) out.append(String.format(Locale.ROOT, "%06x", stop));
+            // A wave ends on the colour it starts with, or a seam would run along the text.
+            if (wave) out.append(String.format(Locale.ROOT, "%06x", stops[0]));
             out.append(SPLIT).append(formats);
             colour = RESET;
             gradient = true;
@@ -326,7 +374,7 @@ public final class Colors {
             }
             if (opened == null) return false;
 
-            if (name.equals("gradient")) endGradient();
+            if (name.equals("gradient") || name.equals("wave")) endGradient();
             if (opened.colourBefore() == null) formats = formats.replace(FORMATS.get(name), "");
             else colour = opened.colourBefore();
             out.append(colour).append(formats);

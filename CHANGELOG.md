@@ -2,10 +2,41 @@
 
 ## 2.2.8
 
-- HEX colours in language files and in `lyrics.color` of config.yml: write `&#FF55AA` or `<#FF55AA>` instead of spelling out `§x§F§F§5§5§A§A`
-- Gradients in the same places: `<gradient:#FF55AA:#55FFFF>text</gradient>`, 2 to 8 colours. In a language file one also runs over the track title or name put into the text; in `lyrics.color` it runs over each line
-- Style tags in language files: colour names such as `<gold>`, and `<bold>`, `<italic>`, `<underlined>`, `<strikethrough>`, `<obfuscated>`, each closed with `</...>`
-- `disc-title-showlimit` in config.yml shortens long track titles in the boss bar and the action bar: at 20, whatever follows the 20th character becomes `...`. The player screen keeps the full title. 0, the default, never shortens
+### Colours and gradients
+
+Everything here works in the language files (`plugins/CDisc/languages/`), inside the quotes; `/cdisc admin reload` applies it. The bundled texts look the same as before.
+
+- HEX colours: `&#FF55AA` or `<#FF55AA>` instead of spelling out `§x§F§F§5§5§A§A`
+- Gradients: `<gradient:#FF55AA:#55FFFF>text</gradient>`, 2 to 8 colours, HEX or names. A gradient also runs over the track title or name put into the text
+- Moving gradients: `<wave:#FF55AA:#55FFFF>text</wave>` keeps flowing through the text. It moves in the boss bar, the action bar and the lyrics over a jukebox; in chat and menus it stands still
+- `wave.seconds` in config.yml sets how long one round of a moving gradient takes, 1 to 60 seconds, 3 by default; fewer is faster, 0 makes it stand still. `wave.direction` is `right` or `left`
+- Colour names: `<red>`, `<gold>`, `<light_purple>` and the other Minecraft names
+- Styles: `<bold>`, `<italic>`, `<underlined>`, `<strikethrough>`, `<obfuscated>`, or `<b>`, `<i>`, `<u>`, `<st>`, `<obf>`
+- `</...>` goes back to the colour before the tag, `<reset>` clears everything. The old `&` and `§` codes work as before
+- The colours under `lyrics.color` in config.yml take HEX, `<gradient:...>` and `<wave:...>` too, painted over each line; the sidebar shows only a gradient's first colour
+
+For example, a moving title and a HEX time in the boss bar:
+
+```yaml
+bossbar:
+  title: "<wave:#9B4DFF:#FF55FF>%s - %s</wave> &#F6D5FF[%s]"
+```
+
+And a moving current line of the lyrics, in config.yml:
+
+```yaml
+lyrics:
+  color:
+    current: "<wave:#9B4DFF:#FF55FF>"
+```
+
+### Boss bar and action bar
+
+- `bossbar.color` in config.yml picks the colour of the bar for tracks, `bossbar.live-color` for live streams: white, pink, purple, blue, green, yellow or red. White and red by default, as before
+- `disc-title-showlimit` in config.yml shortens long track titles in the boss bar and the action bar: at 20, whatever follows the 20th character becomes `...`. The author is not counted, and the player screen keeps the full title. 0, the default, never shortens
+
+### Files
+
 - Copies of settings files kept before a rewrite go into an `old` folder laid out like the plugin folder, e.g. `old/languages/ru_RU.yml.old`; the ones already lying next to the files are moved there on startup
 
 ## 2.2.7

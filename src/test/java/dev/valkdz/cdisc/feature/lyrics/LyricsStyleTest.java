@@ -177,4 +177,20 @@ class LyricsStyleTest {
         assertEquals(gradient, LyricsStyle.toggleFormat(gradient + "§l", 'l'));
         assertEquals(Colors.hex(0x800000) + Colors.hex(0x000080), LyricsStyle.withOpacity(gradient, 128));
     }
+
+    @Test
+    @DisplayName("a moving lyrics colour keeps moving through opacity, formats and fades, and stops with a plain one")
+    void keepsWaveMoving() {
+        String wave = Colors.prefix("<wave:#ff0000:#0000ff>");
+        assertTrue(LyricsStyle.moves(LyricsStyle.withOpacity(wave, 128)));
+        assertEquals(wave + "§l", LyricsStyle.toggleFormat(wave, 'l'));
+
+        LyricsStyle style = LyricsStyle.of(wave, "§7");
+        assertEquals(wave, style.rising(1f));
+        assertTrue(LyricsStyle.moves(style.falling(0.5f)));
+        assertFalse(LyricsStyle.moves(style.falling(1f)));
+        assertFalse(LyricsStyle.moves(style.withoutGradients().current()));
+        assertFalse(LyricsStyle.moves(LyricsStyle.withColor(wave, 'c')));
+        assertFalse(LyricsStyle.paint(wave, "abc").contains(Colors.MOVING));
+    }
 }

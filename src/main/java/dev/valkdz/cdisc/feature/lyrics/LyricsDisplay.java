@@ -5,6 +5,7 @@ import dev.valkdz.cdisc.config.Config;
 import dev.valkdz.cdisc.feature.lyrics.chat.ChatFeed;
 import dev.valkdz.cdisc.jukebox.PlaybackManager;
 import dev.valkdz.cdisc.util.DisplayCompat;
+import dev.valkdz.cdisc.util.Colors;
 import dev.valkdz.cdisc.util.Tasks;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
@@ -156,6 +157,8 @@ public final class LyricsDisplay {
         String lastHeader;
 
         long lastFrame = Long.MIN_VALUE;
+
+        long lastBeat;
 
         int lastIndex = Integer.MIN_VALUE;
 
@@ -829,8 +832,11 @@ public final class LyricsDisplay {
 
             long frame = ((long) index << 32) | ((long) (countdownStep & 0xFFFF) << 16)
                     | (variant.fadeLeft & 0xFFFF);
-            if (frame != variant.lastFrame || !Objects.equals(header, variant.lastHeader)) {
+            long beat = variant.style.moves() ? Colors.beat() : 0L;
+            if (frame != variant.lastFrame || beat != variant.lastBeat
+                    || !Objects.equals(header, variant.lastHeader)) {
                 variant.lastFrame = frame;
+                variant.lastBeat = beat;
                 variant.lastHeader = header;
                 offer(state, variant, compose(variant, lyrics == null ? null
                                 : options -> LyricsRenderer.window(lyrics, position, options),
@@ -856,8 +862,11 @@ public final class LyricsDisplay {
             step(variant, index, index);
 
             long frame = ((long) index << 32) | (variant.fadeLeft & 0xFFFF);
-            if (frame != variant.lastFrame || !Objects.equals(header, variant.lastHeader)) {
+            long beat = variant.style.moves() ? Colors.beat() : 0L;
+            if (frame != variant.lastFrame || beat != variant.lastBeat
+                    || !Objects.equals(header, variant.lastHeader)) {
                 variant.lastFrame = frame;
+                variant.lastBeat = beat;
                 variant.lastHeader = header;
                 offer(state, variant, compose(variant, index < 0 ? null
                                 : options -> LyricsRenderer.chat(chat.messages(), options,

@@ -3,6 +3,7 @@ package dev.valkdz.cdisc.config;
 import dev.valkdz.cdisc.Main;
 import dev.valkdz.cdisc.util.Colors;
 import dev.valkdz.cdisc.voice.anchor.AnchorType;
+import org.bukkit.boss.BarColor;
 import org.bukkit.configuration.file.FileConfiguration;
 
 import java.time.LocalDate;
@@ -42,6 +43,8 @@ public final class Config {
         plugin.reloadConfig();
         tokens.reload();
         sources.reload();
+        Colors.setWave(cfg().getDouble("wave.seconds", 3),
+                "left".equalsIgnoreCase(cfg().getString("wave.direction", "right").trim()));
         generation++;
     }
 
@@ -398,6 +401,19 @@ public final class Config {
 
     public int getTitleShowLimit() {
         return Math.max(0, cfg().getInt("disc-title-showlimit", 0));
+    }
+
+    public BarColor getBossBarColor(boolean live) {
+        return live ? barColor(cfg().getString("bossbar.live-color"), BarColor.RED)
+                : barColor(cfg().getString("bossbar.color"), BarColor.WHITE);
+    }
+
+    static BarColor barColor(String name, BarColor fallback) {
+        if (name == null) return fallback;
+        for (BarColor color : BarColor.values()) {
+            if (color.name().equalsIgnoreCase(name.trim())) return color;
+        }
+        return fallback;
     }
 
     public int getCrossfadeSeconds() {

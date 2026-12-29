@@ -5,6 +5,7 @@ import dev.valkdz.cdisc.config.PlayerPrefs;
 import dev.valkdz.cdisc.config.SneakMode;
 import dev.valkdz.cdisc.disc.ItemUtils;
 import dev.valkdz.cdisc.util.Chat;
+import dev.valkdz.cdisc.util.Colors;
 import dev.valkdz.cdisc.util.Tasks;
 import dev.valkdz.cdisc.util.TimeUtils;
 import dev.valkdz.cdisc.util.Titles;
@@ -54,6 +55,7 @@ public class TrackProgressDisplay implements Listener {
         long duration;
         boolean live;
         double progress = -1;
+        String marked;
 
         Bar(BossBar boss) {
             this.boss = boss;
@@ -316,20 +318,23 @@ public class TrackProgressDisplay implements Listener {
     private void updateBossBar(Player player, PlaybackManager.PlaybackInfo info) {
         UUID id = player.getUniqueId();
         long second = info.position() / 1000;
-        BarColor color = info.live() ? BarColor.RED : BarColor.WHITE;
+        BarColor color = plugin.cdiscConfig().getBossBarColor(info.live());
 
         Bar bar = bars.get(id);
         boolean changed = bar == null || bar.differs(info, second);
-        String title = changed ? title(player, info) : null;
+        String marked = changed ? title(player, info) : bar.marked;
+        boolean redraw = changed || Colors.moves(marked);
+        String title = redraw ? Colors.finish(marked, Colors.phase()) : null;
 
         if (bar == null) {
             bar = new Bar(Bukkit.createBossBar(title, color, BarStyle.SOLID));
             bars.put(id, bar);
             bar.boss.addPlayer(player);
         } else {
-            if (changed) bar.boss.setTitle(title);
+            if (redraw) bar.boss.setTitle(title);
             if (bar.boss.getColor() != color) bar.boss.setColor(color);
         }
+        bar.marked = marked;
         if (changed) bar.remember(info, second);
 
         double progress = info.live() ? 1.0
@@ -343,23 +348,23 @@ public class TrackProgressDisplay implements Listener {
     private String title(Player player, PlaybackManager.PlaybackInfo info) {
         String shown = Titles.shorten(info.title(), plugin.cdiscConfig().getTitleShowLimit());
         if (info.live()) {
-            return plugin.getMessageManager().track(player, "bossbar.title_live", 0,
+            return plugin.getMessageManager().markedTrack(player, "bossbar.title_live", 0,
                     info.author(), shown);
         }
         String progress = TimeUtils.formatProgress(info.position(), info.duration());
-        return plugin.getMessageManager().track(player, "bossbar.title", 0,
+        return plugin.getMessageManager().markedTrack(player, "bossbar.title", 0,
                 info.author(), shown, progress);
     }
 
     // The client keeps an action bar line about 3 s, so it is only resent before it fades.
     private void showHint(UUID id, Player player) {
+        String marked = plugin.getMessageManager().marked(player, "actionbar.open_hint");
         Integer age = hintAge.get(id);
-        if (age != null && age < HINT_RESEND_PASSES) {
+        if (age != null && age < HINT_RESEND_PASSES && !Colors.moves(marked)) {
             hintAge.put(id, age + 1);
             return;
         }
-        String hint = plugin.getMessageManager().get(player, "actionbar.open_hint");
-        Chat.actionBar(player, hint, HINT_RED, HINT_GREEN, HINT_BLUE);
+        Chat.actionBar(player, Colors.finish(marked, Colors.phase()), HINT_RED, HINT_GREEN, HINT_BLUE);
         hintAge.put(id, 1);
     }
 

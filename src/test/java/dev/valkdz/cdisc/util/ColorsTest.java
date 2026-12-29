@@ -105,4 +105,35 @@ class ColorsTest {
         assertEquals(new Color(1, 2, 3), parts.get(0).getColor().getColor());
         assertEquals(new Color(0xFF55AA), parts.get(1).getColor().getColor());
     }
+
+    @Test
+    @DisplayName("a wave shifts with the phase, comes round to its start and closes like a gradient")
+    void movesWave() {
+        String wave = Colors.parse("<wave:#ff0000:#0000ff>ab</wave>");
+        assertEquals(true, Colors.moves(wave));
+        assertEquals(false, Colors.moves(Colors.parse("<gradient:#ff0000:#0000ff>ab</gradient>")));
+        assertEquals(RED + "a" + BLUE + "b§r", Colors.finish(wave, 0));
+        assertEquals(BLUE + "a" + RED + "b§r", Colors.finish(wave, 0.5));
+        assertEquals(Colors.finish(wave, 0), Colors.finish(wave, 1));
+    }
+
+    @Test
+    @DisplayName("the wave setting changes how long a round takes, turns it round and stops it")
+    void setsWave() {
+        String wave = Colors.parse("<wave:#ff0000:#0000ff>ab</wave>");
+        try {
+            Colors.setWave(6, false);
+            assertEquals(0.25, Colors.phase(15));
+            Colors.setWave(6, true);
+            assertEquals(0.75, Colors.phase(15));
+            Colors.setWave(0.1, false);
+            assertEquals(0.5, Colors.phase(5));
+            Colors.setWave(0, false);
+            assertEquals(false, Colors.moves(wave));
+            assertEquals(0, Colors.beat());
+            assertEquals(0, Colors.phase());
+        } finally {
+            Colors.setWave(3, false);
+        }
+    }
 }

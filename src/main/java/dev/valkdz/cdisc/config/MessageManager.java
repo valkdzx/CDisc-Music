@@ -149,13 +149,22 @@ public class MessageManager {
     }
 
     public String track(Player player, String path, int authorAt, Object... args) {
+        return Colors.finish(markedTrack(player, path, authorAt, args));
+    }
+
+    // Still to go through Colors.finish, with the phase of the moment, by whoever redraws it.
+    public String marked(Player player, String path, Object... args) {
+        return fill(player, path, args);
+    }
+
+    public String markedTrack(Player player, String path, int authorAt, Object... args) {
         Object author = args[authorAt];
-        if (author != null && !String.valueOf(author).isBlank()) return get(player, path, args);
+        if (author != null && !String.valueOf(author).isBlank()) return fill(player, path, args);
 
         // Every template sets author and title apart with a dash; a one-line track drops the author and its dash.
         Object[] marked = args.clone();
         marked[authorAt] = NO_AUTHOR;
-        return Colors.finish(dropAuthor(fill(player, path, marked)));
+        return dropAuthor(fill(player, path, marked));
     }
 
     static String dropAuthor(String text) {

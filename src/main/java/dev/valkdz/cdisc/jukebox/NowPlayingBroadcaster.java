@@ -3,6 +3,7 @@ package dev.valkdz.cdisc.jukebox;
 import dev.valkdz.cdisc.Main;
 import dev.valkdz.cdisc.audio.player.AudioTrack;
 import dev.valkdz.cdisc.util.Chat;
+import dev.valkdz.cdisc.util.Colors;
 import dev.valkdz.cdisc.util.Tasks;
 import dev.valkdz.cdisc.util.Titles;
 import org.bukkit.Bukkit;
@@ -49,13 +50,13 @@ public class NowPlayingBroadcaster {
 
             if (!dev.valkdz.cdisc.config.PlayerPrefs.showsTrackMessages(p)) continue;
 
-            String msg = plugin.getMessageManager().track(p, "actionbar.playing", 0, author, title);
-            if (msg == null) msg = " ";
+            String marked = plugin.getMessageManager().markedTrack(p, "actionbar.playing", 0, author, title);
 
             if (!p.getWorld().equals(origin.getWorld())) continue;
             if (p.getLocation().distanceSquared(origin) > (double) hearDistance * hearDistance) continue;
 
-            String finalMsg = msg;
+            boolean moves = Colors.moves(marked);
+            String still = Colors.finish(marked);
             Tasks.Handle[] fade = new Tasks.Handle[1];
             int[] tick = {0};
 
@@ -75,7 +76,7 @@ public class NowPlayingBroadcaster {
                 int g = channel(start, 8, end, ratio);
                 int b = channel(start, 0, end, ratio);
 
-                Chat.actionBar(p, finalMsg != null ? finalMsg : " ", r, g, b);
+                Chat.actionBar(p, moves ? Colors.finish(marked, Colors.phase()) : still, r, g, b);
                 tick[0]++;
             }, 1L, 1L);
         }

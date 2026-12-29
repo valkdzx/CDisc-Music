@@ -7,6 +7,8 @@
 # Colours in language files, all inside the quotes:
 #   &a, &l and the other & codes; HEX as &#FF55AA or <#FF55AA>
 #   <gradient:#FF55AA:#55FFFF>text</gradient>, 2 to 8 colours, HEX or names
+#   <wave:#FF55AA:#55FFFF>text</wave>, a gradient that keeps moving in the boss bar and the action bar;
+#   in chat and menus it stands still. Its speed and direction are under wave below
 #   <red>, <gold>, <light_purple> and the other Minecraft names
 #   <bold>, <italic>, <underlined>, <strikethrough>, <obfuscated>, or <b>, <i>, <u>, <st>, <obf>
 # </...> goes back to the colour before the tag; <reset> clears everything.
@@ -56,6 +58,23 @@ preload-mb: 5
 # Characters of a track's title shown in the boss bar and the action bar; a longer one ends in "...".
 # The author is not counted. The player screen always has the full title. 0 never shortens it.
 disc-title-showlimit: 0
+
+### Boss bar
+# Colour of the bar itself: white, pink, purple, blue, green, yellow or red. Minecraft has no
+# others, so HEX does not work here. Its text is bossbar.title in the language files.
+bossbar:
+  color: white
+  # The same for live streams.
+  live-color: red
+
+### Moving gradient
+# How every <wave:...> moves, in the language files and in lyrics.color.
+wave:
+  # Seconds one round takes, 1 to 60, decimals allowed: fewer is faster. 0 makes it stand still.
+  # The boss bar is redrawn 4 times a second, so below about 2 seconds it moves in visible steps.
+  seconds: 3.0
+  # right or left
+  direction: right
 
 ### Song versions
 # The moment a disc goes in, the jukebox looks on SoundCloud and YouTube for an instrumental of its
@@ -173,7 +192,7 @@ lyrics:
   lines-after: 2
 
   # & codes, HEX as "&#FF55AA" or "<#FF55AA>", or a gradient over each line:
-  # "<gradient:#FF55AA:#55FFFF>". Keep the quotes. The sidebar shows only its first colour.
+  # "<gradient:#FF55AA:#55FFFF>"; "<wave:#FF55AA:#55FFFF>" is one that moves. Keep the quotes. The sidebar shows only its first colour.
   color:
     current: "&f"
     other: "&7"

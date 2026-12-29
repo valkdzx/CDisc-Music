@@ -64,6 +64,10 @@ public record HologramStyle(
                 config.isLyricsCountdownEnabled());
     }
 
+    public boolean moves() {
+        return LyricsStyle.moves(textPrefix) || LyricsStyle.moves(currentPrefix) || LyricsStyle.moves(trackPrefix);
+    }
+
     public String trackColor() {
         return LyricsStyle.withOpacity(trackPrefix, trackOpacity);
     }
