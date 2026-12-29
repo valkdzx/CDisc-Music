@@ -396,6 +396,10 @@ public final class Config {
         return Math.max(0, Math.min(64, cfg().getInt("preload-mb", 5))) * 1024L * 1024L;
     }
 
+    public int getTitleShowLimit() {
+        return Math.max(0, cfg().getInt("disc-title-showlimit", 0));
+    }
+
     public int getCrossfadeSeconds() {
         return Math.max(0, Math.min(15, cfg().getInt("crossfade", 5)));
     }

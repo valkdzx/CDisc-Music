@@ -4,6 +4,7 @@ import dev.valkdz.cdisc.Main;
 import dev.valkdz.cdisc.audio.player.AudioTrack;
 import dev.valkdz.cdisc.util.Chat;
 import dev.valkdz.cdisc.util.Tasks;
+import dev.valkdz.cdisc.util.Titles;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
@@ -38,7 +39,8 @@ public class NowPlayingBroadcaster {
         String rawTitle = discTitle != null ? discTitle
                 : (track.getInfo().title != null ? track.getInfo().title : "No name");
         String author = Normalizer.normalize(rawAuthor, Normalizer.Form.NFC);
-        String title = Normalizer.normalize(rawTitle, Normalizer.Form.NFC);
+        String title = Titles.shorten(Normalizer.normalize(rawTitle, Normalizer.Form.NFC),
+                plugin.cdiscConfig().getTitleShowLimit());
 
         int transitions = GRADIENT.length - 1;
         int ticksPerTransition = TOTAL_TICKS / transitions;

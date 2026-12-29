@@ -7,6 +7,7 @@ import dev.valkdz.cdisc.disc.ItemUtils;
 import dev.valkdz.cdisc.util.Chat;
 import dev.valkdz.cdisc.util.Tasks;
 import dev.valkdz.cdisc.util.TimeUtils;
+import dev.valkdz.cdisc.util.Titles;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -340,13 +341,14 @@ public class TrackProgressDisplay implements Listener {
     }
 
     private String title(Player player, PlaybackManager.PlaybackInfo info) {
+        String shown = Titles.shorten(info.title(), plugin.cdiscConfig().getTitleShowLimit());
         if (info.live()) {
             return plugin.getMessageManager().track(player, "bossbar.title_live", 0,
-                    info.author(), info.title());
+                    info.author(), shown);
         }
         String progress = TimeUtils.formatProgress(info.position(), info.duration());
         return plugin.getMessageManager().track(player, "bossbar.title", 0,
-                info.author(), info.title(), progress);
+                info.author(), shown, progress);
     }
 
     // The client keeps an action bar line about 3 s, so it is only resent before it fades.

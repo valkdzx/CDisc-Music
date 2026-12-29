@@ -47,6 +47,11 @@ crossfade: 5
 # Counted per playing track and freed when the track ends. 0 turns it off, 64 is the most.
 preload-mb: 5
 
+### Title length
+# Characters of a track's title shown in the boss bar and the action bar; a longer one ends in "...".
+# The author is not counted. The player screen always has the full title. 0 never shortens it.
+disc-title-showlimit: 0
+
 ### Song versions
 # The moment a disc goes in, the jukebox looks on SoundCloud and YouTube for an instrumental of its
 # song and for a cut that sings some words differently; the song never waits for that. That cut is
