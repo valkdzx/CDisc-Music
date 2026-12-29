@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.2.8
 
 - HEX colours in language files and in `lyrics.color` of config.yml: write `&#FF55AA` or `<#FF55AA>` instead of spelling out `§x§F§F§5§5§A§A`
 
