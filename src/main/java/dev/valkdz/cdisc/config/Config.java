@@ -1,6 +1,7 @@
 package dev.valkdz.cdisc.config;
 
 import dev.valkdz.cdisc.Main;
+import dev.valkdz.cdisc.util.Colors;
 import dev.valkdz.cdisc.voice.anchor.AnchorType;
 import org.bukkit.configuration.file.FileConfiguration;
 
@@ -445,15 +446,15 @@ public final class Config {
     }
 
     public String getLyricsCurrentColor() {
-        return colors(cfg().getString("lyrics.color.current", "&f"));
+        return Colors.translate(cfg().getString("lyrics.color.current", "&f"));
     }
 
     public String getLyricsOtherColor() {
-        return colors(cfg().getString("lyrics.color.other", "&7"));
+        return Colors.translate(cfg().getString("lyrics.color.other", "&7"));
     }
 
     public String getLyricsTrackColor() {
-        return colors(cfg().getString("lyrics.color.track", "&6"));
+        return Colors.translate(cfg().getString("lyrics.color.track", "&6"));
     }
 
     public int getLyricsFadeTicks() {
@@ -563,9 +564,5 @@ public final class Config {
 
     public int getLiveChatMaxLength() {
         return Math.max(0, cfg().getInt("lyrics.live-chat.max-length", 120));
-    }
-
-    private static String colors(String raw) {
-        return raw == null ? "" : raw.replace('&', '§');
     }
 }

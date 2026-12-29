@@ -1,6 +1,7 @@
 package dev.valkdz.cdisc.config;
 
 import dev.valkdz.cdisc.Main;
+import dev.valkdz.cdisc.util.Colors;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
@@ -182,7 +183,7 @@ public class MessageManager {
         String raw = config.getString(path);
         if (raw == null) return null;
 
-        String message = Normalizer.normalize(raw.replace("&", "§"), Normalizer.Form.NFC);
+        String message = Normalizer.normalize(Colors.translate(raw), Normalizer.Form.NFC);
         known.put(path, message);
         return message;
     }

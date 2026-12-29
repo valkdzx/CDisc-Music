@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- HEX colours in language files and in `lyrics.color` of config.yml: write `&#FF55AA` or `<#FF55AA>` instead of spelling out `§x§F§F§5§5§A§A`
+
 ## 2.2.7
 
 - Minecraft 26.4 jukebox playlists: a chest above a jukebox feeds it CDisc discs and vanilla discs alike, in any order. A finished CDisc disc goes back into the chest instead of staying in the queue, and one that won't load is ejected so the chest doesn't replay it without end

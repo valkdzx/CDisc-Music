@@ -4,6 +4,7 @@
 ### Language
 # auto (per-player client language), or one of ar_SA, de_DE, en_US, es_ES, he_IL, ru_RU, uk_UA.
 # Any other languages/<name>.yml works too; missing keys fall back to English.
+# Colours in language files: &a, &l and so on, or HEX as &#FF55AA or <#FF55AA>. Keep the quotes.
 language: auto
 
 ### Voice backend
@@ -161,6 +162,7 @@ lyrics:
   lines-before: 1
   lines-after: 2
 
+  # & codes, or HEX as "&#FF55AA" or "<#FF55AA>". Keep the quotes.
   color:
     current: "&f"
     other: "&7"
