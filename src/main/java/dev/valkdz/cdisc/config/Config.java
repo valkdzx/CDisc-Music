@@ -44,7 +44,8 @@ public final class Config {
         tokens.reload();
         sources.reload();
         Colors.setWave(cfg().getDouble("wave.seconds", 3),
-                "left".equalsIgnoreCase(cfg().getString("wave.direction", "right").trim()));
+                "left".equalsIgnoreCase(cfg().getString("wave.direction", "right").trim()),
+                cfg().getInt("wave.update-ticks", 2));
         generation++;
     }
 

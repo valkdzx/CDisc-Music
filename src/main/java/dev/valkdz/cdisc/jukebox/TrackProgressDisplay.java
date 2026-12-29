@@ -33,6 +33,8 @@ public class TrackProgressDisplay implements Listener {
 
     private static final int MAX_TARGET_DISTANCE = 6;
 
+    private static final int PASS_TICKS = 5;
+
     private static final int SIGHT_REFRESH_PASSES = 4;
 
     private static final int HINT_RESEND_PASSES = 8;
@@ -55,7 +57,7 @@ public class TrackProgressDisplay implements Listener {
         long duration;
         boolean live;
         double progress = -1;
-        String marked;
+        volatile String marked;
 
         Bar(BossBar boss) {
             this.boss = boss;
@@ -118,6 +120,8 @@ public class TrackProgressDisplay implements Listener {
     private final Main plugin;
 
     private Tasks.Handle task;
+
+    private long ticks;
 
     public TrackProgressDisplay(Main plugin) {
         this.plugin = plugin;
@@ -323,15 +327,15 @@ public class TrackProgressDisplay implements Listener {
         Bar bar = bars.get(id);
         boolean changed = bar == null || bar.differs(info, second);
         String marked = changed ? title(player, info) : bar.marked;
-        boolean redraw = changed || Colors.moves(marked);
-        String title = redraw ? Colors.finish(marked, Colors.phase()) : null;
+        String title = changed ? Colors.finish(marked, Colors.phase()) : null;
 
         if (bar == null) {
             bar = new Bar(Bukkit.createBossBar(title, color, BarStyle.SOLID));
+            bar.marked = marked;
             bars.put(id, bar);
             bar.boss.addPlayer(player);
         } else {
-            if (redraw) bar.boss.setTitle(title);
+            if (changed) bar.boss.setTitle(title);
             if (bar.boss.getColor() != color) bar.boss.setColor(color);
         }
         bar.marked = marked;
@@ -358,14 +362,39 @@ public class TrackProgressDisplay implements Listener {
 
     // The client keeps an action bar line about 3 s, so it is only resent before it fades.
     private void showHint(UUID id, Player player) {
-        String marked = plugin.getMessageManager().marked(player, "actionbar.open_hint");
         Integer age = hintAge.get(id);
-        if (age != null && age < HINT_RESEND_PASSES && !Colors.moves(marked)) {
+        if (age != null && age < HINT_RESEND_PASSES) {
             hintAge.put(id, age + 1);
             return;
         }
-        Chat.actionBar(player, Colors.finish(marked, Colors.phase()), HINT_RED, HINT_GREEN, HINT_BLUE);
+        sendHint(player, plugin.getMessageManager().marked(player, "actionbar.open_hint"));
         hintAge.put(id, 1);
+    }
+
+    private void sendHint(Player player, String marked) {
+        Chat.actionBar(player, Colors.finish(marked, Colors.phase()), HINT_RED, HINT_GREEN, HINT_BLUE);
+    }
+
+    private void moveWaves() {
+        for (UUID id : bars.keySet()) {
+            Player player = plugin.getServer().getPlayer(id);
+            if (player != null) Tasks.onEntity(plugin, player, () -> moveWaves(id, player));
+        }
+    }
+
+    private void moveWaves(UUID id, Player player) {
+        Bar bar = bars.get(id);
+        if (bar != null && Colors.moves(bar.marked)) bar.boss.setTitle(Colors.finish(bar.marked, Colors.phase()));
+
+        if (!hintAge.containsKey(id)) return;
+        String hint = plugin.getMessageManager().marked(player, "actionbar.open_hint");
+        if (Colors.moves(hint)) sendHint(player, hint);
+    }
+
+    private void tick() {
+        long now = ticks++;
+        if (now % PASS_TICKS == 0) run();
+        if (!bars.isEmpty() && now % Colors.waveTicks() == 0) moveWaves();
     }
 
     private void clearHint(UUID id, Player player) {
@@ -405,7 +434,7 @@ public class TrackProgressDisplay implements Listener {
         for (Player player : plugin.getServer().getOnlinePlayers()) {
             if (player.isSneaking()) crouching.add(player.getUniqueId());
         }
-        task = Tasks.globalTimer(plugin, this::run, 1L, 5L);
+        task = Tasks.globalTimer(plugin, this::tick, 1L, 1L);
     }
 
     public void stop() {

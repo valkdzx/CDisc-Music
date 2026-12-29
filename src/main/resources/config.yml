@@ -71,10 +71,12 @@ bossbar:
 # How every <wave:...> moves, in the language files and in lyrics.color.
 wave:
   # Seconds one round takes, 1 to 60, decimals allowed: fewer is faster. 0 makes it stand still.
-  # The boss bar is redrawn 4 times a second, so below about 2 seconds it moves in visible steps.
   seconds: 3.0
   # right or left
   direction: right
+  # Smoothness: ticks between two redraws, 1 to 10. 1 is the smoothest, 20 redraws a second, and
+  # sends the most packets. Lyrics are never redrawn more often than lyrics.update-ticks.
+  update-ticks: 2
 
 ### Song versions
 # The moment a disc goes in, the jukebox looks on SoundCloud and YouTube for an instrumental of its

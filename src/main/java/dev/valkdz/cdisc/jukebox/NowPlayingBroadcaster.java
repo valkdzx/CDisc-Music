@@ -56,7 +56,7 @@ public class NowPlayingBroadcaster {
             if (p.getLocation().distanceSquared(origin) > (double) hearDistance * hearDistance) continue;
 
             boolean moves = Colors.moves(marked);
-            String still = Colors.finish(marked);
+            String[] shown = {Colors.finish(marked)};
             Tasks.Handle[] fade = new Tasks.Handle[1];
             int[] tick = {0};
 
@@ -76,7 +76,8 @@ public class NowPlayingBroadcaster {
                 int g = channel(start, 8, end, ratio);
                 int b = channel(start, 0, end, ratio);
 
-                Chat.actionBar(p, moves ? Colors.finish(marked, Colors.phase()) : still, r, g, b);
+                if (moves && tick[0] % Colors.waveTicks() == 0) shown[0] = Colors.finish(marked, Colors.phase());
+                Chat.actionBar(p, shown[0], r, g, b);
                 tick[0]++;
             }, 1L, 1L);
         }

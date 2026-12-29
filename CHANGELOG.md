@@ -9,7 +9,7 @@ Everything here works in the language files (`plugins/CDisc/languages/`), inside
 - HEX colours: `&#FF55AA` or `<#FF55AA>` instead of spelling out `§x§F§F§5§5§A§A`
 - Gradients: `<gradient:#FF55AA:#55FFFF>text</gradient>`, 2 to 8 colours, HEX or names. A gradient also runs over the track title or name put into the text
 - Moving gradients: `<wave:#FF55AA:#55FFFF>text</wave>` keeps flowing through the text. It moves in the boss bar, the action bar and the lyrics over a jukebox; in chat and menus it stands still
-- `wave.seconds` in config.yml sets how long one round of a moving gradient takes, 1 to 60 seconds, 3 by default; fewer is faster, 0 makes it stand still. `wave.direction` is `right` or `left`
+- `wave.seconds` in config.yml sets how long one round of a moving gradient takes, 1 to 60 seconds, 3 by default; fewer is faster, 0 makes it stand still. `wave.direction` is `right` or `left`. `wave.update-ticks` sets how smoothly it moves: ticks between two redraws, 2 by default, 1 is the smoothest
 - Colour names: `<red>`, `<gold>`, `<light_purple>` and the other Minecraft names
 - Styles: `<bold>`, `<italic>`, `<underlined>`, `<strikethrough>`, `<obfuscated>`, or `<b>`, `<i>`, `<u>`, `<st>`, `<obf>`
 - `</...>` goes back to the colour before the tag, `<reset>` clears everything. The old `&` and `§` codes work as before

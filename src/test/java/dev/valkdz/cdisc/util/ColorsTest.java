@@ -122,18 +122,20 @@ class ColorsTest {
     void setsWave() {
         String wave = Colors.parse("<wave:#ff0000:#0000ff>ab</wave>");
         try {
-            Colors.setWave(6, false);
-            assertEquals(0.25, Colors.phase(15));
-            Colors.setWave(6, true);
-            assertEquals(0.75, Colors.phase(15));
-            Colors.setWave(0.1, false);
-            assertEquals(0.5, Colors.phase(5));
-            Colors.setWave(0, false);
+            Colors.setWave(6, false, 2);
+            assertEquals(0.25, Colors.phase(1500));
+            Colors.setWave(6, true, 2);
+            assertEquals(0.75, Colors.phase(1500));
+            Colors.setWave(0.1, false, 0);
+            assertEquals(0.5, Colors.phase(500));
+            assertEquals(1, Colors.waveTicks());
+            Colors.setWave(0, false, 99);
             assertEquals(false, Colors.moves(wave));
+            assertEquals(10, Colors.waveTicks());
             assertEquals(0, Colors.beat());
             assertEquals(0, Colors.phase());
         } finally {
-            Colors.setWave(3, false);
+            Colors.setWave(3, false, 2);
         }
     }
 }

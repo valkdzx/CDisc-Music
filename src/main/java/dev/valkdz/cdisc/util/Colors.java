@@ -35,12 +35,12 @@ public final class Colors {
     // Stands before the HEX codes of a lyrics colour whose gradient moves. Minecraft has no such code.
     public static final String MOVING = "§" + WAVE;
 
-    private static final int BEAT_MS = 100;
+    private static final int TICK_MS = 50;
 
-    private record Motion(int beats, boolean left) {
+    private record Motion(int roundMs, boolean left, int ticks) {
     }
 
-    private static volatile Motion motion = new Motion(30, false);
+    private static volatile Motion motion = new Motion(3000, false, 2);
 
     private static final String RESET = "§r";
 
@@ -78,27 +78,32 @@ public final class Colors {
     }
 
     public static boolean moves(String parsed) {
-        return motion.beats > 0 && parsed.indexOf("" + OPEN + WAVE) >= 0;
+        return motion.roundMs > 0 && parsed.indexOf("" + OPEN + WAVE) >= 0;
     }
 
     // Below a second a round is a flicker, not a wave; 0 stops it.
-    public static void setWave(double seconds, boolean left) {
+    public static void setWave(double seconds, boolean left, int ticks) {
         double round = seconds > 0 ? Math.max(1, Math.min(60, seconds)) : 0;
-        motion = new Motion((int) Math.round(round * 1000 / BEAT_MS), left);
+        motion = new Motion((int) Math.round(round * 1000), left, Math.max(1, Math.min(10, ticks)));
+    }
+
+    public static int waveTicks() {
+        return motion.ticks;
     }
 
     public static long beat() {
-        return motion.beats > 0 ? System.currentTimeMillis() / BEAT_MS : 0;
+        Motion now = motion;
+        return now.roundMs > 0 ? System.currentTimeMillis() / (now.ticks * TICK_MS) : 0;
     }
 
     public static double phase() {
-        return phase(System.currentTimeMillis() / BEAT_MS);
+        return phase(System.currentTimeMillis());
     }
 
-    static double phase(long beat) {
+    static double phase(long millis) {
         Motion now = motion;
-        if (now.beats == 0) return 0;
-        double phase = beat % now.beats / (double) now.beats;
+        if (now.roundMs == 0) return 0;
+        double phase = millis % now.roundMs / (double) now.roundMs;
         return now.left ? 1 - phase : phase;
     }
 
