@@ -133,12 +133,12 @@ or a commit hash for an unreleased build.
 <dependency>
     <groupId>com.github.valkdzx</groupId>
     <artifactId>CDisc-Music</artifactId>
-    <version>2.2.8</version>
+    <version>2.2.9</version>
     <scope>provided</scope>
 </dependency>
 ```
 
-Gradle: `maven("https://jitpack.io")` and `compileOnly("com.github.valkdzx:CDisc-Music:2.2.8")`. In `plugin.yml`:
+Gradle: `maven("https://jitpack.io")` and `compileOnly("com.github.valkdzx:CDisc-Music:2.2.9")`. In `plugin.yml`:
 `depend: [CDisc]` or `softdepend: [CDisc]`.
 
 ```java

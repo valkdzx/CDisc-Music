@@ -12,6 +12,7 @@ import dev.valkdz.cdisc.feature.lyrics.LyricsStyle;
 import dev.valkdz.cdisc.feature.lyrics.chat.ChatFeed;
 import dev.valkdz.cdisc.jukebox.BeaconUtils;
 import dev.valkdz.cdisc.jukebox.PlaybackManager;
+import dev.valkdz.cdisc.jukebox.packet.TitleRefresh;
 import dev.valkdz.cdisc.jukebox.queue.DiscQueue;
 import dev.valkdz.cdisc.jukebox.queue.RepeatMode;
 import dev.valkdz.cdisc.permission.Action;
@@ -127,7 +128,7 @@ public class PlayerGuiManager {
                             ? plugin.getMessageManager().get(player, "gui.title_live")
                             : plugin.getMessageManager().get(player, "gui.title_progress",
                                     progress_position, progress_duration);
-                    view.setTitle(title);
+                    if (!title.equals(view.getTitle())) TitleRefresh.setTitle(player, view, title);
 
                     refreshLyricsItem(player, view.getTopInventory(), block, info);
                 });
@@ -252,6 +253,7 @@ public class PlayerGuiManager {
         }
 
         openViewers.computeIfAbsent(block, b -> ConcurrentHashMap.newKeySet()).add(player);
+        TitleRefresh.attach(player);
     }
 
     public boolean canOpen(PlaybackManager apm, Block block) {
@@ -270,6 +272,7 @@ public class PlayerGuiManager {
     public void onClosed(Player player, Block block) {
         plugin.getJukeboxViewers().release(block, player);
         lastLyrics.remove(player.getUniqueId());
+        TitleRefresh.detach(player);
         Set<Player> viewers = openViewers.get(block);
         if (viewers == null) return;
         viewers.remove(player);

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.9
+
+- Fixed: items in the player screen flickered every time the timecode in its title changed
+- Fixed: on Folia the boss bar could stay on screen after sneaking to turn it off
+
 ## 2.2.8
 
 ### Colours and gradients

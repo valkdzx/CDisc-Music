@@ -264,6 +264,10 @@ public class TrackProgressDisplay implements Listener {
     }
 
     private void follow(PlaybackManager apm, UUID id, Player player) {
+        // On Folia this runs a tick after it was queued, and a bar made for someone who has
+        // stopped watching since then would never be taken down.
+        if (!watching.contains(id)) return;
+
         if (sneakHeld.contains(id) && !player.isSneaking()) {
             stopWatching(player);
             return;
